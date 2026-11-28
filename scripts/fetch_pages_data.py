@@ -102,7 +102,10 @@ class Fetcher:
                 # a deadline for the whole answer: the socket timeout covers one read, and GBIF sometimes trickles a
                 # chunked page so slowly that each read arrives in time and the page never ends (seen 2026-11-27)
                 with deadline(DEADLINE_S), urllib.request.urlopen(req, timeout=90) as r:
-                    body = json.load(r)
+                    raw = r.read()
+                    # 204 No Content (GBIF: a species with no Red List entry, 2026-11-28) is an answer, not an
+                    # error: retrying it as a broken body gave up after 16 tries and stopped the whole run
+                    body = json.loads(raw) if r.status != 204 and raw.strip() else None
                 break
             except urllib.error.HTTPError as e:
                 if e.code == 404:
