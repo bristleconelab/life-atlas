@@ -265,13 +265,15 @@ export class Panel {
         const shareOf = (g: Map<number, number>) => new Map([...g].filter(([k]) => recs.has(k)).map(([k, n]) => [k, Math.min(1, recs.get(k)! / Math.max(1, n))]));
         counting = true;
         let drawn = 0;
+        const own = await api.knownIndex(import.meta.env.BASE_URL);
+        const known = new Map(keys.filter((k) => typeof own[k]?.[7] === 'number').map((k) => [k, own[k][7]!]));
         const global = await api.gbifGlobalCounts(keys, signal, (n, sofar) => {
           if (t !== this.token) return;
           // redraw at most every 2.5 s while counting: the first answers show, without the list flickering
           if (sofar.size && Date.now() - drawn > 2500) { drawn = Date.now(); share = shareOf(sofar); this.share = share; if (onlyHere) render(); }
           progress = n < keys.length ? tx('Counting their records worldwide: {0} of {1}…', fmt(n), fmt(keys.length)) : '';
           listNote.textContent = [onlyHere && share ? noteFor() : '', progress].filter(Boolean).join(' ');
-        }).catch(() => null);
+        }, known).catch(() => null);
         counting = false; progress = '';
         if (t !== this.token) return;
         if (!global || !global.size) { listNote.textContent = tx('The worldwide counts did not load; try again.'); onlyHere = false; hereBtn.setAttribute('aria-pressed', 'false'); return; }

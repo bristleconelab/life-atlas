@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assignSlugs, esc, jsonLd, model, placePage, recordedIn, recordsByGroup, sitemap, slugify, speciesName, speciesPage,
+  assignSlugs, esc, jsonLd, model, placePage, recordedIn, recordsByGroup, setSources, sitemap, slugify, speciesName, speciesPage,
   type PlaceRow, type SpeciesRow,
 } from '../pages/build';
 
@@ -55,6 +55,11 @@ describe('static pages: helpers', () => {
     // a little-watched country keeps its common animals: 30 of 9,000 sightings is 0.33 %
     expect(recordedIn(sp({ seen: 9000, countries: [['UZ', 30]] }), 'UZ')).toBe(30);
     expect(recordedIn(sp({ sci: 'Lama glama', seen: 9000, countries: [['PE', 3000]] }), 'PE')).toBe(0); // kept, not native
+    // one tracking dataset, all tag positions: off the list; one survey of human sightings: stays
+    setSources({ 7: { AQ: [16, 1, 1, 'tags'], SC: [18, 1, 0, 'survey'] } });
+    expect(recordedIn(sp({ key: 7, seen: 15000, countries: [['AQ', 16], ['SC', 18]] }), 'AQ')).toBe(0);
+    expect(recordedIn(sp({ key: 7, seen: 15000, countries: [['AQ', 16], ['SC', 18]] }), 'SC')).toBe(18);
+    setSources({});
   });
   it('sums a country\'s class, order and phylum counts into kinds of animal', () => {
     expect(recordsByGroup(place({}))).toEqual([{ id: 'birds', records: 800000 }, { id: 'other', records: 148000 }, { id: 'mammals', records: 50000 }, { id: 'molluscs', records: 2000 }]);

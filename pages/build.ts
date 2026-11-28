@@ -107,8 +107,19 @@ export const SEEN_MIN = 10, SEEN_SHARE = 0.001, SEEN_MANY = 50;
 /** Species whose sightings are nearly all farm or household animals: on their own pages, not on country lists
  *  (a water buffalo or a llama is not an animal "of" the country it is kept in). */
 export const DOMESTIC = new Set(['Bubalus bubalis', 'Cavia porcellus', 'Bombyx mori', 'Lama glama', 'Vicugna pacos', 'Camelus dromedarius', 'Gallus gallus', 'Equus africanus']);
-export function recordedIn(r: Pick<SpeciesRow, 'countries' | 'seen' | 'sci'>, iso: string): number {
-  if (DOMESTIC.has(r.sci) || NOT_IN[r.sci]?.includes(iso)) return 0;
+/** Who sent a species' few records in a country (scripts/check_country_sources.py): GBIF key -> ISO2 -> [sightings,
+ *  datasets (3 = 3 or more), machine-observation share, first dataset]. Empty when the file is missing. */
+export type Sources = Record<string, Record<string, [number, number, number, string]>>;
+let SOURCES: Sources = {};
+export function setSources(s: Sources) { SOURCES = s; }
+/** One dataset sent every record and all are tag or sensor positions: a position error is the likely story (the
+ *  whale shark "in Antarctica"), not a resident. One survey's human sightings stay (an island endemic may have no more). */
+export function singleTagSource(key: number | undefined, iso: string): boolean {
+  const s = key != null ? SOURCES[String(key)]?.[iso] : undefined;
+  return !!s && s[1] === 1 && s[2] >= 0.99;
+}
+export function recordedIn(r: Pick<SpeciesRow, 'countries' | 'seen' | 'sci'> & { key?: number }, iso: string): number {
+  if (DOMESTIC.has(r.sci) || NOT_IN[r.sci]?.includes(iso) || singleTagSource(r.key, iso)) return 0;
   const n = r.countries.find(([c]) => c === iso)?.[1] ?? 0;
   return n >= SEEN_MIN && (n >= SEEN_MANY || n >= SEEN_SHARE * (r.seen ?? 0)) ? n : 0;
 }
@@ -376,13 +387,14 @@ ${FILTER('Filter: Kenya, Brazil…', false)}
 
 /** Names and the site's own photo for the well-known animals, so the globe's tiles need no Wikidata lookup and no
  *  Wikimedia download for them: { key: [name, Uzbek name or "", scientific name, photo credit or "", licence, page,
- *  IUCN Red List code or ""] }.
+ *  IUCN Red List code or "", records worldwide] }. The record count uses the globe's own filter (wild records with a
+ *  clean position), so "mostly found here" needs no GBIF request for these species.
  *  `hasPhoto(key)`: public/data/photos/<key>.webp exists (scripts/fetch_photos.py). */
 export function knownIndex(m: Model, hasPhoto: (key: number) => boolean): string {
-  const out: Record<number, [string, string, string, string, string, string, string]> = {};
+  const out: Record<number, [string, string, string, string, string, string, string, number]> = {};
   for (const s of m.species) {
     const p = hasPhoto(s.key) && s.photo ? s.photo : null;
-    out[s.key] = [s.name, s.labelUz ?? '', s.sci, p ? `${p.artist}${s.image ? '' : ', iNaturalist'}` : '', p?.licence ?? '', p?.page ?? '', s.redlist ?? ''];
+    out[s.key] = [s.name, s.labelUz ?? '', s.sci, p ? `${p.artist}${s.image ? '' : ', iNaturalist'}` : '', p?.licence ?? '', p?.page ?? '', s.redlist ?? '', s.records];
   }
   return JSON.stringify(out);
 }
@@ -409,6 +421,8 @@ export function writePages(root: string, out: string): number {
   if (!existsSync(sp) || !existsSync(pl)) return 0;
   const S = JSON.parse(readFileSync(sp, 'utf8')) as { fetched: string; rows: SpeciesRow[] };
   const P = JSON.parse(readFileSync(pl, 'utf8')) as { fetched: string; rows: PlaceRow[] };
+  const src = join(root, 'data/pages/country_sources.json');
+  setSources(existsSync(src) ? JSON.parse(readFileSync(src, 'utf8')) as Sources : {});
   const m = model(S.rows, P.rows);
   OWN_PHOTOS = new Set(m.species.filter((x) => existsSync(join(root, 'public/data/photos', `${x.key}.webp`))).map((x) => x.key));
   const put = (path: string, text: string) => { const f = join(out, path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); };

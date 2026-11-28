@@ -218,11 +218,12 @@ function countCache(): { day: number; c: Record<string, number> } {
 }
 /** `keys` are counted in the order given (callers put the best-known first); `onPart` gets the counts so far after
  *  each batch, so a long list can show its first answers at once. */
-export async function gbifGlobalCounts(keys: number[], signal?: AbortSignal, onPart?: (done: number, sofar: Map<number, number>) => void): Promise<Map<number, number>> {
+export async function gbifGlobalCounts(keys: number[], signal?: AbortSignal, onPart?: (done: number, sofar: Map<number, number>) => void, known?: Map<number, number>): Promise<Map<number, number>> {
   const cache = countCache();
   const out = new Map<number, number>();
   const todo: number[] = [];
-  for (const k of keys) { const v = cache.c[k]; if (typeof v === 'number') out.set(k, v); else todo.push(k); }
+  // the site's own count for the well-known species (data/known.json, refreshed monthly), then this browser's cache
+  for (const k of keys) { const v = known?.get(k) ?? cache.c[k]; if (typeof v === 'number') out.set(k, v); else todo.push(k); }
   let done = keys.length - todo.length;
   onPart?.(done, out);
   const batches: number[][] = [];
@@ -419,7 +420,7 @@ export function gbifTiles(filter: Record<string, string | number>, style = 'clas
 }
 
 // ---------- the well-known animals: names and the site's own photos (pages/build.ts writes data/known.json) ----------
-export type KnownRow = [name: string, uz: string, sci: string, credit: string, licence: string, page: string, redlist?: string];
+export type KnownRow = [name: string, uz: string, sci: string, credit: string, licence: string, page: string, redlist?: string, records?: number];
 let knownP: Promise<Record<string, KnownRow>> | null = null;
 /** Loaded once, on first use; a missing file (a build without page data) is an empty index. */
 export function knownIndex(base: string): Promise<Record<string, KnownRow>> {

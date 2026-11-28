@@ -56,6 +56,10 @@ jobs:
                   sys.exit(f"::error::{name} fell from {old_n} to {new_n}; keeping the old data")
           PY
           cp "$RUNNER_TEMP"/pages/*.json data/pages/
+      # who sent the few records behind a country listing: only new or changed pairs are asked (the committed file
+      # holds the rest), so this takes minutes after the first full run
+      - name: Country sources
+        run: python -I -u scripts/check_country_sources.py --data data/pages/species.json --out data/pages/country_sources.json --cache "$RUNNER_TEMP/http-cache"
       # the site's own 320 px photos for species new this month (existing files are kept)
       - name: Photos
         run: |
