@@ -209,7 +209,7 @@ export class Panel {
     const more = h('button', { class: 'btn more', text: tx('Show more') });
     // find in this list, and threatened only: both narrow whatever the kind chips show
     let query = '', onlyThreat = false, threat: Map<number, string> | null = null, looking = 0;
-    let onlyHere = false, share: Map<number, number> | null = null, unchecked = 0;
+    let onlyHere = false, share: Map<number, number> | null = null, unchecked = 0, counting = false, progress = '';
     const find = h('input', { class: 'list-find', attrs: { type: 'search', placeholder: tx('Find in this list'), 'aria-label': tx('Find an animal in this list'), autocomplete: 'off', spellcheck: 'false' } }) as HTMLInputElement;
     const threatBtn = h('button', { class: 'chip threat', attrs: { 'aria-pressed': 'false' }, text: tx('Threatened only') });
     const hereBtn = h('button', { class: 'chip here', attrs: { 'aria-pressed': 'false', title: tx('Species with at least half of all their GBIF records from this area') }, text: tx('Mostly found here') });
@@ -256,23 +256,36 @@ export class Panel {
     hereBtn.addEventListener('click', async () => {
       onlyHere = !onlyHere;
       hereBtn.setAttribute('aria-pressed', String(onlyHere));
-      if (onlyHere && (!share || unchecked)) {
-        // only species with at least 3 records here can show (see base()): no need to count the rest worldwide
-        const keys = list.filter((x) => x.records >= 3).map((x) => x.key);
-        const global = await api.gbifGlobalCounts(keys, signal, (n) => { if (t === this.token) listNote.textContent = tx('Counting their records worldwide: {0} of {1}…', fmt(n), fmt(keys.length)); }).catch(() => null);
+      if (onlyHere && !counting && (!share || unchecked)) {
+        // only species with at least 3 records here can show (see base()): no need to count the rest worldwide. The
+        // best-known first, and the list redraws after each batch: in a whole country (Kenya, 6,700 species, about 45
+        // requests) the familiar endemics show within seconds while the rest are still being counted.
+        const keys = list.filter((x) => x.records >= 3).sort((a, b) => b.records - a.records).map((x) => x.key);
+        const recs = new Map(list.map((x) => [x.key, x.records]));
+        const shareOf = (g: Map<number, number>) => new Map([...g].filter(([k]) => recs.has(k)).map(([k, n]) => [k, Math.min(1, recs.get(k)! / Math.max(1, n))]));
+        counting = true;
+        let drawn = 0;
+        const global = await api.gbifGlobalCounts(keys, signal, (n, sofar) => {
+          if (t !== this.token) return;
+          // redraw at most every 2.5 s while counting: the first answers show, without the list flickering
+          if (sofar.size && Date.now() - drawn > 2500) { drawn = Date.now(); share = shareOf(sofar); this.share = share; if (onlyHere) render(); }
+          progress = n < keys.length ? tx('Counting their records worldwide: {0} of {1}…', fmt(n), fmt(keys.length)) : '';
+          listNote.textContent = [onlyHere && share ? noteFor() : '', progress].filter(Boolean).join(' ');
+        }).catch(() => null);
+        counting = false; progress = '';
         if (t !== this.token) return;
         if (!global || !global.size) { listNote.textContent = tx('The worldwide counts did not load; try again.'); onlyHere = false; hereBtn.setAttribute('aria-pressed', 'false'); return; }
         unchecked = keys.filter((k) => !global.has(k)).length;
-        share = new Map(list.filter((x) => global.has(x.key)).map((x) => [x.key, Math.min(1, x.records / Math.max(1, global.get(x.key)!))]));
-        this.share = share;
+        share = shareOf(global); this.share = share;
         listNote.textContent = '';
       }
       render();
     });
+    const noteFor = (n = base().length) => [tx('{0} with at least half of all their records worldwide from here: found mostly here, or recorded mostly here.', tn(n, '{0} species', '{0} species')),
+      unchecked && !counting ? tx('GBIF was busy: {0} could not be checked; switch the filter off and on to try them again.', tn(unchecked, '{0} species', '{0} species')) : ''].filter(Boolean).join(' ');
     const render = () => {
       const shown = base();
-      if (onlyHere && share) listNote.textContent = tx('{0} with at least half of all their records worldwide from here: found mostly here, or recorded mostly here.', tn(shown.length, '{0} species', '{0} species'));
-      if (onlyHere && share && unchecked) listNote.textContent += ' ' + tx('GBIF was busy: {0} could not be checked; switch the filter off and on to try them again.', tn(unchecked, '{0} species', '{0} species'));
+      if (onlyHere && share) listNote.textContent = [noteFor(shown.length), progress].filter(Boolean).join(' ');
       if (onlyThreat && threat) listNote.textContent = tx('{0} (IUCN: critically endangered, endangered or vulnerable).', tn(shown.length, '{0} threatened species', '{0} threatened species'));
       grid.replaceChildren();
       if (!shown.length) grid.append(h('li', { class: 'mosaic-empty', text: query ? tx('No animal in this list matches. Names are still being looked up for some.') : tx('None here.') }));

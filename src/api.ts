@@ -216,13 +216,15 @@ function countCache(): { day: number; c: Record<string, number> } {
   } catch { /* blocked or broken: start again */ }
   return { day: today, c: {} };
 }
-export async function gbifGlobalCounts(keys: number[], signal?: AbortSignal, onPart?: (done: number) => void): Promise<Map<number, number>> {
+/** `keys` are counted in the order given (callers put the best-known first); `onPart` gets the counts so far after
+ *  each batch, so a long list can show its first answers at once. */
+export async function gbifGlobalCounts(keys: number[], signal?: AbortSignal, onPart?: (done: number, sofar: Map<number, number>) => void): Promise<Map<number, number>> {
   const cache = countCache();
   const out = new Map<number, number>();
   const todo: number[] = [];
   for (const k of keys) { const v = cache.c[k]; if (typeof v === 'number') out.set(k, v); else todo.push(k); }
   let done = keys.length - todo.length;
-  onPart?.(done);
+  onPart?.(done, out);
   const batches: number[][] = [];
   for (let i = 0; i < todo.length; i += 150) batches.push(todo.slice(i, i + 150));
   let next = 0;
@@ -233,7 +235,7 @@ export async function gbifGlobalCounts(keys: number[], signal?: AbortSignal, onP
       const f = await gbifFacet({ taxonKey: part }, 'speciesKey', part.length + 10, signal).catch((e) => { if (signal?.aborted) throw e; return null; });
       if (f) for (const x of f) { out.set(Number(x.name), x.count); cache.c[x.name] = x.count; }
       done += part.length;
-      onPart?.(Math.min(done, keys.length));
+      onPart?.(Math.min(done, keys.length), out);
     }
   };
   await Promise.all(Array.from({ length: Math.min(2, batches.length) }, worker)); // two at once: heavy queries, and GBIF limits the rate
