@@ -142,11 +142,15 @@ PREFIX schema: <http://schema.org/>
 '''
 
 
-def top_species(f, limit):
+# Wikidata item and GBIF name of each kingdom the pages cover (--kingdom)
+KINGDOMS = {'animals': ('Q729', 'Animalia', 1), 'plants': ('Q756', 'Plantae', 6)}
+
+
+def top_species(f, limit, kingdom='animals'):
     q = PREFIXES + f'''SELECT ?item ?gbif ?links ?sci (GROUP_CONCAT(DISTINCT STR(?img); separator="|") AS ?images) (SAMPLE(?en) AS ?labelEn)
   (SAMPLE(?uz) AS ?labelUz) (SAMPLE(?art) AS ?article) WHERE {{
   ?item wdt:P105 wd:Q7432 ; wdt:P846 ?gbif ; wikibase:sitelinks ?links ; wdt:P225 ?sci .
-  ?item wdt:P171* wd:Q729 .
+  ?item wdt:P171* wd:{KINGDOMS[kingdom][0]} .
   FILTER(?links >= 15)
   FILTER NOT EXISTS {{ ?item wdt:P31 wd:Q23038290 }}
   OPTIONAL {{ ?item wdt:P18 ?img }}
@@ -221,8 +225,8 @@ def wiki_summary(f, article):
     return {'title': r.get('title'), 'extract': r.get('extract'), 'url': r.get('content_urls', {}).get('desktop', {}).get('page', article)}
 
 
-def species(f, n):
-    cands = top_species(f, int(n * 1.4))
+def species(f, n, kingdom='animals'):
+    cands = top_species(f, int(n * 1.4), kingdom)
     print(f'{len(cands)} Wikidata candidates', flush=True)
     out, seen = [], set()
     for i, c in enumerate(cands):
@@ -233,7 +237,7 @@ def species(f, n):
         sp = f.gbif(f'species/{c["gbif"]}')
         if sp and sp.get('taxonomicStatus') not in ('ACCEPTED', 'DOUBTFUL') and sp.get('acceptedKey'):
             sp = f.gbif(f'species/{sp["acceptedKey"]}')
-        if not sp or sp.get('kingdom') != 'Animalia' or sp.get('rank') != 'SPECIES' or sp['key'] in seen:
+        if not sp or sp.get('kingdom') != KINGDOMS[kingdom][1] or sp.get('rank') != 'SPECIES' or sp['key'] in seen:
             continue
         if sp['key'] in SKIP_KEYS or (sp.get('canonicalName') or c['sci']).split(' ')[0] in SKIP_GENERA:
             continue
@@ -310,14 +314,17 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--cache', required=True)
     ap.add_argument('--n', type=int, default=3000)
+    # plants: their species only (plants.json); the country pages keep the animal counts and list the plants from it
+    ap.add_argument('--kingdom', choices=list(KINGDOMS), default='animals')
     a = ap.parse_args()
     f = Fetcher(a.cache)
     os.makedirs(a.out, exist_ok=True)
-    pl = places(f)
+    pl = places(f) if a.kingdom == 'animals' else []
     print(f'{len(pl)} places', flush=True)
-    sp = species(f, a.n)
+    sp = species(f, a.n, a.kingdom)
     stamp = time.strftime('%Y-%m-%d', time.gmtime())
-    for name, rows in (('places', pl), ('species', sp)):
+    files = (('places', pl), ('species', sp)) if a.kingdom == 'animals' else (('plants', sp),)
+    for name, rows in files:
         with open(os.path.join(a.out, name + '.json'), 'w', encoding='utf-8') as fh:
             json.dump({'fetched': stamp, 'rows': rows}, fh, ensure_ascii=False, separators=(',', ':'))
     print(f'done: {len(sp)} species, {len(pl)} places -> {a.out}', flush=True)

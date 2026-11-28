@@ -1,11 +1,12 @@
-// Static pages for search engines and links: one per well-known animal species (/animals/<slug>/), one per country
+// Static pages for search engines and links: one per well-known animal (/animals/<slug>/) and plant
+// (/plants/<slug>/, from data/pages/plants.json when present), one per country
 // (/places/<slug>/), two index pages and the sitemap. The globe lives at / and keeps places and species in the URL
 // hash, which search engines do not index; these pages give each species and country a real URL with real content,
 // and link into the globe. Input: data/pages/{species,places}.json from scripts/fetch_pages_data.py. Run by the
 // Vite plugin in vite.config.ts after the app build; pure helpers are tested in test/pages.test.ts.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { GROUPS, groupKeys, groupOfKeys, WILD_BASIS, type GroupId } from '../src/taxa.ts';
+import { ALL_GROUPS, GROUPS, groupKeys, groupOfKeys, PLANT_GROUPS, WILD_BASIS, type GroupId, type Kingdom } from '../src/taxa.ts';
 import { commonsThumbs } from '../src/wiki.ts';
 import { createHash } from 'node:crypto';
 
@@ -139,21 +140,32 @@ export const IUCN: Record<string, string> = {
   NT: 'Near threatened', LC: 'Least concern', DD: 'Data deficient',
 };
 const THREAT = new Set(['CR', 'EN', 'VU']);
-const LABEL = Object.fromEntries(GROUPS.map((g) => [g.id, g.label])) as Record<GroupId, string>;
+const LABEL = Object.fromEntries(ALL_GROUPS.map((g) => [g.id, g.label])) as Record<GroupId, string>;
 
 // ---------- the model the templates use ----------
-export interface Species extends SpeciesRow { name: string; slug: string; group: GroupId }
-export interface Place extends PlaceRow { name: string; slug: string; species: { sp: Species; n: number }[] }
+export interface Species extends SpeciesRow { name: string; slug: string; group: GroupId; kind: Kingdom; path: string }
+export interface Place extends PlaceRow { name: string; slug: string; species: { sp: Species; n: number }[]; plants: { sp: Species; n: number }[] }
 
-export function model(speciesRows: SpeciesRow[], placeRows: PlaceRow[]) {
-  const all = speciesRows.map((r) => ({ ...r, name: speciesName(r), group: groupOfKeys(r.classKey, r.phylumKey, r.orderKey), slug: '' }));
+/** The pages of one kingdom: names, groups, one page per everyday name, slugs under /animals/ or /plants/. */
+function kindPages(rows: SpeciesRow[], kind: Kingdom): Species[] {
+  const all = rows.map((r) => ({ ...r, name: speciesName(r), group: groupOfKeys(r.classKey, r.phylumKey, r.orderKey, kind), slug: '', kind, path: '' }));
+  const best = new Map<string, (typeof all)[number]>();
+  for (const r of all) { const k = r.name.toLowerCase(); if (!best.has(k) || best.get(k)!.records < r.records) best.set(k, r); }
+  const named = all.filter((r) => best.get(r.name.toLowerCase()) === r);
+  const ss = assignSlugs(named, (r) => r.name, (r) => r.sci);
+  return named.map((r) => ({ ...r, slug: ss.get(r)!, path: `/${kind}/${ss.get(r)!}/` }));
+}
+
+export function model(speciesRows: SpeciesRow[], placeRows: PlaceRow[], plantRows: SpeciesRow[] = []) {
+  const all = speciesRows.map((r) => ({ ...r, name: speciesName(r), group: groupOfKeys(r.classKey, r.phylumKey, r.orderKey), slug: '', kind: 'animals' as Kingdom, path: '' }));
   // two backbone keys under one everyday name (Torgos tracheliotos / tracheliotus): one page, the better recorded
   const best = new Map<string, (typeof all)[number]>();
   for (const r of all) { const k = r.name.toLowerCase(); if (!best.has(k) || best.get(k)!.records < r.records) best.set(k, r); }
   const named = all.filter((r) => best.get(r.name.toLowerCase()) === r);
   const ss = assignSlugs(named, (r) => r.name, (r) => r.sci);
-  const species: Species[] = named.map((r) => ({ ...r, slug: ss.get(r)! }));
-  const pnamed = placeRows.map((p) => ({ ...p, name: regionName(p.iso, p.labelEn ?? p.gbifTitle ?? p.iso), slug: '', species: [] as { sp: Species; n: number }[] }));
+  const species: Species[] = named.map((r) => ({ ...r, slug: ss.get(r)!, path: `/animals/${ss.get(r)!}/` }));
+  const plants = kindPages(plantRows, 'plants');
+  const pnamed = placeRows.map((p) => ({ ...p, name: regionName(p.iso, p.labelEn ?? p.gbifTitle ?? p.iso), slug: '', species: [] as { sp: Species; n: number }[], plants: [] as { sp: Species; n: number }[] }));
   const ps = assignSlugs(pnamed, (p) => p.name, (p) => p.iso);
   const places: Place[] = pnamed.map((p) => ({ ...p, slug: ps.get(p)! }));
   const byIso = new Map(places.map((p) => [p.iso, p]));
@@ -161,9 +173,13 @@ export function model(speciesRows: SpeciesRow[], placeRows: PlaceRow[]) {
     const n = recordedIn(sp, iso);
     if (n) byIso.get(iso)?.species.push({ sp, n });
   }
+  for (const sp of plants) for (const [iso] of sp.countries) {
+    const n = recordedIn(sp, iso);
+    if (n) byIso.get(iso)?.plants.push({ sp, n });
+  }
   // best known first (Wikipedia editions), not most recorded: one camera-trap study made the suni Kenya's "top" mammal
-  for (const p of places) p.species.sort((a, b) => b.sp.links - a.sp.links || b.n - a.n);
-  return { species, places, byIso };
+  for (const p of places) { p.species.sort((a, b) => b.sp.links - a.sp.links || b.n - a.n); p.plants.sort((a, b) => b.sp.links - a.sp.links || b.n - a.n); }
+  return { species, plants, places, byIso };
 }
 type Model = ReturnType<typeof model>;
 
@@ -184,6 +200,7 @@ const ICON = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
   paw: '<circle cx="7" cy="9" r="1.8"/><circle cx="11" cy="6" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="10" r="1.8"/><path d="M8 17c0-3 2-5.5 4.5-5.5S17 14 17 17c0 2-2 2.5-4.5 1.6C10 19.5 8 19 8 17z"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  leaf: '<path d="M12 21v-9"/><path d="M12 14c-4 0-7-2.5-7.5-7 4.5 0 7.5 2.5 7.5 7z"/><path d="M12 12c.5-4.5 3.5-7 8-7 0 4.5-3.5 7-8 7z"/>',
 };
 const navLink = (href: string, label: string, icon: string, here: boolean) =>
   `<a href="${href}"${here ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${esc(label)}</a>`;
@@ -220,6 +237,7 @@ function layout(o: { title: string; description: string; path: string; image?: s
 <nav class="rail-nav" aria-label="Life Atlas">
 ${navLink('/', 'Open the globe', ICON.globe, false)}
 ${navLink('/animals/', 'Animals', ICON.paw, o.crumbs[1]?.[1] === '/animals/')}
+${navLink('/plants/', 'Plants', ICON.leaf, o.crumbs[1]?.[1] === '/plants/')}
 ${navLink('/places/', 'Countries', ICON.flag, o.crumbs[1]?.[1] === '/places/')}
 </nav>
 <a class="powered" href="https://github.com/bristleconelab"><img src="/brand/bristleconelab-mark-light-128.png" alt="" width="24" height="24"><span>by <b>bristlecone lab</b></span></a>
@@ -229,7 +247,7 @@ ${navLink('/places/', 'Countries', ICON.flag, o.crumbs[1]?.[1] === '/places/')}
 <nav class="crumbs" aria-label="Breadcrumb">${o.crumbs.map(([name, path], i) => (i === o.crumbs.length - 1 ? `<span aria-current="page">${esc(name)}</span>` : `<a href="${esc(path)}">${esc(name)}</a>`)).join(' <span aria-hidden="true">›</span> ')}</nav>
 ${o.body}
 </main>
-<footer><p>Life Atlas is an open atlas of animal life built on <a href="https://www.gbif.org">GBIF</a> and <a href="https://www.wikidata.org">Wikidata</a>. Records show where people found an animal, not a census. Code: <a href="https://github.com/bristleconelab/life-atlas">github.com/bristleconelab/life-atlas</a> (MIT). Part of <a href="https://github.com/bristleconelab">bristlecone lab</a>.</p></footer>
+<footer><p>Life Atlas is an open atlas of animal and plant life built on <a href="https://www.gbif.org">GBIF</a> and <a href="https://www.wikidata.org">Wikidata</a>. Records show where people found an animal or a plant, not a census. Code: <a href="https://github.com/bristleconelab/life-atlas">github.com/bristleconelab/life-atlas</a> (MIT). Part of <a href="https://github.com/bristleconelab">bristlecone lab</a>.</p></footer>
 </div>
 </div>
 </body>
@@ -239,7 +257,7 @@ ${o.body}
 
 function card(sp: Species, note?: string) {
   const ph = photoOf(sp, 330);
-  return `<li><a class="card" href="/animals/${sp.slug}/"><span class="ph g-${sp.group}">${ph ? img(ph, 'alt="" loading="lazy" width="330" height="220"') : ''}</span><span class="nm">${esc(sp.name)}</span><span class="sci">${esc(sp.sci)}</span>${note ? `<span class="nt">${esc(note)}</span>` : ''}</a></li>`;
+  return `<li><a class="card" href="${sp.path}"><span class="ph g-${sp.group}">${ph ? img(ph, 'alt="" loading="lazy" width="330" height="220"') : ''}</span><span class="nm">${esc(sp.name)}</span><span class="sci">${esc(sp.sci)}</span>${note ? `<span class="nt">${esc(note)}</span>` : ''}</a></li>`;
 }
 
 /** Records on a world map: NASA Blue Marble with GBIF's density squares on top, both as 2 x 2 zoom-1 tiles (GBIF
@@ -259,8 +277,10 @@ export function speciesPage(sp: Species, m: Model): string {
   const nCountries = sp.countries.length;
   const top = sp.countries.slice(0, 12).map(([iso, n]) => ({ p: m.byIso.get(iso), iso, n }));
   const topNames = top.slice(0, 3).map((t) => t.p?.name ?? regionName(t.iso));
-  const related = m.species.filter((o) => o !== sp && o.family && o.family === sp.family).slice(0, 8);
-  const more = related.length < 8 ? m.species.filter((o) => o !== sp && !related.includes(o) && o.order && o.order === sp.order).slice(0, 8 - related.length) : [];
+  const pool = sp.kind === 'plants' ? m.plants : m.species;
+  const plant = sp.kind === 'plants', Kind = plant ? 'Plants' : 'Animals';
+  const related = pool.filter((o) => o !== sp && o.family && o.family === sp.family).slice(0, 8);
+  const more = related.length < 8 ? pool.filter((o) => o !== sp && !related.includes(o) && o.order && o.order === sp.order).slice(0, 8 - related.length) : [];
   const kin = [...related, ...more];
   const lineage = [LABEL[sp.group], sp.family && `family ${sp.family}`, sp.order && `order ${sp.order}`].filter(Boolean).join(' · ');
   const description = `Where the ${sp.name.toLowerCase() === sp.sci.toLowerCase() ? sp.sci : `${sp.name} (${sp.sci})`} has been recorded: ${fmt(sp.records)} records from ${nCountries} ${nCountries === 1 ? 'country' : 'countries'}${topNames.length ? `, most from ${topNames.join(', ')}` : ''}.${red ? ` IUCN Red List: ${red}.` : ''} Map, photo and facts.`;
@@ -268,7 +288,7 @@ export function speciesPage(sp: Species, m: Model): string {
   const hero = ph?.[0] ?? null;
   const ld = [
     {
-      '@type': 'WebPage', '@id': `${SITE}/animals/${sp.slug}/`, url: `${SITE}/animals/${sp.slug}/`, name: `${sp.name} (${sp.sci})`,
+      '@type': 'WebPage', '@id': `${SITE}${sp.path}`, url: `${SITE}${sp.path}`, name: `${sp.name} (${sp.sci})`,
       description, isPartOf: { '@type': 'WebSite', name: 'Life Atlas', url: `${SITE}/` },
       about: {
         '@type': 'Taxon', name: sp.sci, alternateName: [sp.name, sp.labelUz].filter((x) => x && x !== sp.sci), taxonRank: 'species',
@@ -287,7 +307,7 @@ ${sp.name !== sp.sci ? `<p class="latin">${esc(sp.sci)}</p>` : ''}
 <p class="lineage">${esc(lineage)}</p>
 ${red ? `<p><span class="iucn iucn-${esc(sp.redlist)}">${esc(red)}</span> on the IUCN Red List</p>` : ''}
 ${sp.labelUz ? `<p class="uz" lang="uz">Oʻzbekcha: ${esc(sp.labelUz)}</p>` : ''}
-<p><a class="btn" href="/#sp=${sp.key}">See where it lives on the globe</a></p>
+<p><a class="btn" href="/#${plant ? 'k=plants&' : ''}sp=${sp.key}">See where it lives on the globe</a></p>
 </div>
 </header>
 ${sp.wiki?.extract ? `<section><h2>About</h2><p class="extract">${esc(sp.wiki.extract)}</p><p class="fine">From <a href="${esc(sp.wiki.url)}">Wikipedia</a>, CC BY-SA 4.0.</p></section>` : ''}
@@ -296,14 +316,16 @@ ${sp.wiki?.extract ? `<section><h2>About</h2><p class="extract">${esc(sp.wiki.ex
 ${rangeMap(sp.key, `World map of ${sp.name} records`)}
 <dl class="facts"><div><dt>Records</dt><dd>${fmt(sp.records)}</dd></div><div><dt>Countries</dt><dd>${fmt(nCountries)}</dd></div>${sp.years ? `<div><dt>Recorded</dt><dd>${sp.years[0]}–${sp.years[1]}</dd></div>` : ''}</dl>
 ${top.length ? `<h3>Most records come from</h3><ol class="countries">${top.map((t) => `<li>${t.p ? `<a href="/places/${t.p.slug}/">${esc(t.p.name)}</a>` : esc(regionName(t.iso))} <span>${fmt(t.n)}</span></li>`).join('')}</ol>` : ''}
-<p class="fine">Records are places where people found and reported the animal, from <a href="https://www.gbif.org/species/${sp.key}">GBIF</a>; fossils and zoo animals are left out; museum specimens and tracking studies count, and well-studied countries have far more. Squares on the map: brighter means more records.</p>
+<p class="fine">${plant
+  ? `Records are places where people found and reported the plant, from <a href="https://www.gbif.org/species/${sp.key}">GBIF</a>; fossils and plants in botanic garden collections are left out; herbarium specimens count, crops and garden plants are recorded where people grow them, and well-studied countries have far more.`
+  : `Records are places where people found and reported the animal, from <a href="https://www.gbif.org/species/${sp.key}">GBIF</a>; fossils and zoo animals are left out; museum specimens and tracking studies count, and well-studied countries have far more.`} Squares on the map: brighter means more records.</p>
 </section>
-${kin.length ? `<section><h2>Related animals</h2><ul class="cards">${kin.map((o) => card(o)).join('')}</ul></section>` : ''}
+${kin.length ? `<section><h2>Related ${plant ? 'plants' : 'animals'}</h2><ul class="cards">${kin.map((o) => card(o)).join('')}</ul></section>` : ''}
 </article>`;
   return layout({
     title: `${sp.name}${sp.name !== sp.sci ? ` (${sp.sci})` : ''}: where it lives, map and facts | Life Atlas`, description,
-    path: `/animals/${sp.slug}/`, image: hero, ld, body,
-    crumbs: [['Life Atlas', '/'], ['Animals', '/animals/'], [LABEL[sp.group], `/animals/#${sp.group}`], [sp.name, `/animals/${sp.slug}/`]],
+    path: sp.path, image: hero, ld, body,
+    crumbs: [['Life Atlas', '/'], [Kind, `/${sp.kind}/`], [LABEL[sp.group], `/${sp.kind}/#${sp.group}`], [sp.name, sp.path]],
   });
 }
 
@@ -337,6 +359,7 @@ ${p.labelUz ? `<p class="uz" lang="uz">Oʻzbekcha: ${esc(p.labelUz)} hayvonlari<
 ${groups.length ? `<section><h2>Records by kind of animal</h2><ul class="bars">${groups.map((g) => `<li><span class="lb">${esc(LABEL[g.id])}</span><span class="br"><span class="g-${g.id}" style="width:${Math.max(0.5, (100 * g.records) / max).toFixed(1)}%"></span></span><span class="v">${fmt(g.records)}</span></li>`).join('')}</ul><p class="fine">Record counts show where people looked and what they looked for, not only what is common: birds are recorded far more than insects.</p></section>` : ''}
 ${threatened.length ? `<section><h2>Threatened animals recorded here</h2><p>${threatened.map((x) => `<a href="/animals/${x.sp.slug}/">${esc(x.sp.name)}</a> <span class="iucn iucn-${esc(x.sp.redlist)}">${esc(IUCN[x.sp.redlist!])}</span>`).join(' · ')}</p></section>` : ''}
 ${sections}
+${p.plants.length ? `<section id="plants"><h2>Plants recorded here <span class="n">${p.plants.length}</span></h2><ul class="cards">${p.plants.slice(0, 12).map((x) => card(x.sp, `${fmt(x.n)} records here`)).join('')}</ul>${p.plants.length > 12 ? `<p class="also">Also: ${p.plants.slice(12).map((x) => `<a href="${x.sp.path}">${esc(x.sp.name)}</a>`).join(', ')}.</p>` : ''}<p class="fine">Best-known plants first. Crops and garden plants are recorded where people grow them.</p></section>` : ''}
 <p class="fine">A species is listed when ${esc(p.name)} has at least 10 sightings of it in the wild (and at least 0.1 % of all its sightings, or 50), so strays, escapes and zoo animals do not count; farm animals are left out. For every animal ever recorded in a spot, open the globe and click it.</p>
 </article>`;
   return layout({
@@ -372,6 +395,23 @@ ${sections}`;
   });
 }
 
+export function plantsIndex(m: Model): string {
+  const sections = PLANT_GROUPS.map((g) => {
+    const list = m.plants.filter((s) => s.group === g.id).sort((a, b) => a.name.localeCompare(b.name));
+    return list.length ? `<section id="${g.id}"><h2>${esc(g.label)} <span class="n">${list.length}</span></h2><ul class="names">${list.map((s) => `<li data-s="${esc(s.sci.toLowerCase())}"${s.redlist && THREATENED_CODES.has(s.redlist) ? ' data-r="1"' : ''}><a href="${s.path}">${esc(s.name)}</a></li>`).join('')}</ul></section>` : '';
+  }).join('\n');
+  const body = `<h1>Plants</h1><p class="lede">${fmt(m.plants.length)} of the world's best-known plant species, each with where it has been recorded, a photo and facts. For any other plant, search on <a href="/#k=plants">the globe</a>.</p>
+${FILTER('Filter: oak, baobab, Quercus…', true)}
+<p class="jump">${PLANT_GROUPS.filter((g) => m.plants.some((s) => s.group === g.id)).map((g) => `<a href="#${g.id}">${esc(g.label)}</a>`).join(' · ')}</p>
+${sections}`;
+  return layout({
+    title: 'Plants: where the best-known species grow | Life Atlas',
+    description: `Where ${fmt(m.plants.length)} well-known plants grow, from oaks to orchids: maps of their records, photos, Red List status and the countries they are recorded in.`,
+    path: '/plants/', ld: [{ '@type': 'CollectionPage', url: `${SITE}/plants/`, name: 'Plants' }], body,
+    crumbs: [['Life Atlas', '/'], ['Plants', '/plants/']],
+  });
+}
+
 export function placesIndex(m: Model): string {
   const list = [...m.places].sort((a, b) => a.name.localeCompare(b.name));
   const body = `<h1>Animals by country</h1><p class="lede">Which animals have been recorded in each of ${list.length} countries and territories, from GBIF.</p>
@@ -392,7 +432,7 @@ ${FILTER('Filter: Kenya, Brazil…', false)}
  *  `hasPhoto(key)`: public/data/photos/<key>.webp exists (scripts/fetch_photos.py). */
 export function knownIndex(m: Model, hasPhoto: (key: number) => boolean): string {
   const out: Record<number, [string, string, string, string, string, string, string, number]> = {};
-  for (const s of m.species) {
+  for (const s of [...m.species, ...m.plants]) {
     const p = hasPhoto(s.key) && s.photo ? s.photo : null;
     out[s.key] = [s.name, s.labelUz ?? '', s.sci, p ? `${p.artist}${s.image ? '' : ', iNaturalist'}` : '', p?.licence ?? '', p?.page ?? '', s.redlist ?? '', s.records];
   }
@@ -400,7 +440,7 @@ export function knownIndex(m: Model, hasPhoto: (key: number) => boolean): string
 }
 
 export function sitemap(m: Model, lastmod: string): string {
-  const urls = ['/', '/animals/', '/places/', ...m.species.map((s) => `/animals/${s.slug}/`), ...m.places.map((p) => `/places/${p.slug}/`)];
+  const urls = ['/', '/animals/', '/places/', ...(m.plants.length ? ['/plants/'] : []), ...m.species.map((s) => s.path), ...m.plants.map((s) => s.path), ...m.places.map((p) => `/places/${p.slug}/`)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${esc(SITE + u)}</loc><lastmod>${esc(lastmod)}</lastmod></url>`).join('\n')}
@@ -423,12 +463,15 @@ export function writePages(root: string, out: string): number {
   const P = JSON.parse(readFileSync(pl, 'utf8')) as { fetched: string; rows: PlaceRow[] };
   const src = join(root, 'data/pages/country_sources.json');
   setSources(existsSync(src) ? JSON.parse(readFileSync(src, 'utf8')) as Sources : {});
-  const m = model(S.rows, P.rows);
-  OWN_PHOTOS = new Set(m.species.filter((x) => existsSync(join(root, 'public/data/photos', `${x.key}.webp`))).map((x) => x.key));
+  const pf = join(root, 'data/pages/plants.json');
+  const PL = existsSync(pf) ? JSON.parse(readFileSync(pf, 'utf8')) as { rows: SpeciesRow[] } : { rows: [] };
+  const m = model(S.rows, P.rows, PL.rows);
+  OWN_PHOTOS = new Set([...m.species, ...m.plants].filter((x) => existsSync(join(root, 'public/data/photos', `${x.key}.webp`))).map((x) => x.key));
   const put = (path: string, text: string) => { const f = join(out, path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); };
-  for (const s of m.species) put(`animals/${s.slug}/index.html`, speciesPage(s, m));
+  for (const s of [...m.species, ...m.plants]) put(`${s.path.slice(1)}index.html`, speciesPage(s, m));
   for (const p of m.places) put(`places/${p.slug}/index.html`, placePage(p));
   put('animals/index.html', animalsIndex(m));
+  if (m.plants.length) put('plants/index.html', plantsIndex(m));
   put('places/index.html', placesIndex(m));
   put('sitemap.xml', sitemap(m, S.fetched));
   put('data/known.json', knownIndex(m, (key) => existsSync(join(root, 'public/data/photos', `${key}.webp`))));
@@ -437,5 +480,5 @@ export function writePages(root: string, out: string): number {
   mkdirSync(join(out, 'static'), { recursive: true });
   copyFileSync(join(root, 'pages/pages.css'), join(out, 'static/pages.css'));
   for (const [from, to] of FONTS) copyFileSync(join(root, from), join(out, 'static', to));
-  return m.species.length + m.places.length + 2;
+  return m.species.length + m.plants.length + m.places.length + 2 + (m.plants.length ? 1 : 0);
 }

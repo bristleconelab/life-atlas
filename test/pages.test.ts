@@ -123,3 +123,25 @@ describe('static pages: README numbers match the data', () => {
     expect(readme).toContain(`${m.places.length.toLocaleString('en-US')} countries and territories`);
   });
 });
+
+describe('static pages: plants', () => {
+  const baobab = sp({ key: 5406695, sci: 'Adansonia digitata', labelEn: 'African baobab', vernacular: 'baobab', phylumKey: 7707728, classKey: 220,
+    class: 'Magnoliopsida', order: 'Malvales', family: 'Malvaceae', records: 12830, countries: [['KE', 400], ['ZA', 900]], redlist: null,
+    wiki: { title: 'Adansonia digitata', extract: 'The African baobab is a tree.', url: 'https://en.wikipedia.org/wiki/Adansonia_digitata' } });
+  const m = model([sp({})], [place({})], [baobab]);
+  it('gives plants their own address, kind and country section', () => {
+    expect(m.plants[0].path).toBe('/plants/african-baobab/');
+    expect(m.plants[0].group).toBe('broadleaf');
+    const html = speciesPage(m.plants[0], m);
+    expect(html).toContain('<link rel="canonical" href="https://life.bristleconelab.org/plants/african-baobab/">');
+    expect(html).toContain('href="/#k=plants&sp=5406695"');
+    const kenya = placePage(m.places[0]);
+    expect(kenya).toContain('Plants recorded here');
+    expect(kenya).toContain('href="/plants/african-baobab/"');
+  });
+  it('lists plant pages in the sitemap', () => {
+    const xml = sitemap(m, '2026-11-28');
+    expect(xml).toContain('https://life.bristleconelab.org/plants/');
+    expect(xml).toContain('https://life.bristleconelab.org/plants/african-baobab/');
+  });
+});
