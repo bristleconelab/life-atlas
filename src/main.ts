@@ -11,6 +11,7 @@ import { initSearch } from './search';
 import { initSheet } from './sheet';
 import { formatHash, parseHash, type ViewState } from './state';
 import { outerRings, ringsBox } from './geo';
+import { KINGDOM_KEY, type Kingdom } from './taxa';
 import { removeSaved, savedList } from './saved';
 import { languageName, LANGS, lang, setLang, t, tn } from './i18n';
 import { initTour } from './tour';
@@ -50,6 +51,8 @@ const globe = new Globe($('#map'), api.readerLanguage());
 const hint = $('#hint');
 const wide = () => window.matchMedia('(min-width: 760px)').matches;
 let looked: boolean | 'age' = false;
+/** Animals or plants: every list, count and record layer follows it; a species page follows its own kingdom. */
+let kingdom: Kingdom = 'animals';
 let lookedTotal = 0;
 let tourStep: number | null = null;
 /** True while the view is being rebuilt from the URL (first load, Back/Forward): the URL is already right. */
@@ -58,7 +61,7 @@ let restoring = false;
 /** Every new place or species is a step in the browser history, so Back returns to the one before.
  *  Switching the records layer only rewrites the current step. */
 const setHash = (s: ViewState, replace = false) => {
-  const next = formatHash({ ...s, looked, tour: tourStep ?? undefined });
+  const next = formatHash({ ...s, looked, tour: tourStep ?? undefined, kingdom: kingdom === 'plants' ? 'plants' : undefined });
   const url = next || location.pathname + location.search;
   if (next === location.hash || (!next && !location.hash)) return;
   if (restoring || replace) history.replaceState(null, '', url);
@@ -93,6 +96,7 @@ const panel = new Panel(panelEl, $('#panel .panel-body'), {
     input.value = '';
     input.focus();
   },
+  useKingdom: (k) => applyKingdom(k, false),
   opened: (open) => {
     if (open) closeDrawers(); // one thing on the right at a time
     const was = document.body.classList.contains('panel-open');
@@ -146,6 +150,26 @@ nearBtn.addEventListener('click', () => {
   }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
 });
 
+// Animals or plants
+function applyKingdom(k: Kingdom, relist = true) {
+  if (k === kingdom && relist) return;
+  kingdom = k;
+  api.setKingdom(k);
+  globe.kingdomKey = KINGDOM_KEY[k];
+  document.body.dataset.kingdom = k;
+  document.querySelectorAll<HTMLButtonElement>('.kingdom button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+  $('#legend-title').textContent = k === 'plants' ? t('Plant records, GBIF') : t('Animal records, GBIF');
+  lookedTotal = 0;
+  if (looked) setLooked(looked);
+  if (relist) {
+    const p = panel.placeShown;
+    if (p) panel.showPlace(p.lat, p.lon, p.area, p.label);
+    else if (panel.isOpen) panel.close();
+  }
+  setHash(parseHash(location.hash), true);
+}
+document.querySelectorAll<HTMLButtonElement>('.kingdom button').forEach((b) => b.addEventListener('click', () => applyKingdom(b.dataset.k as Kingdom)));
+
 // Protected areas: OpenStreetMap's parks and reserves; a click on one lists the animals recorded inside it
 let parksOn = false;
 const setParks = (on: boolean) => {
@@ -180,7 +204,9 @@ const setLooked = async (on: boolean | 'age') => {
     await globe.setLooked(!!on, on === 'age' ? 'age' : 'records');
     if (on && !lookedTotal) {
       lookedTotal = await api.gbifCount({}).catch(() => 0);
-      if (lookedTotal) $('#legend-note').textContent = t('{0} GBIF records of animals with a clean position, live from GBIF. Where you see the plain globe, nobody has recorded an animal.', fmt(lookedTotal));
+      if (lookedTotal) $('#legend-note').textContent = kingdom === 'plants'
+        ? t('{0} GBIF records of plants with a clean position, live from GBIF. Where you see the plain globe, nobody has recorded a plant.', fmt(lookedTotal))
+        : t('{0} GBIF records of animals with a clean position, live from GBIF. Where you see the plain globe, nobody has recorded an animal.', fmt(lookedTotal));
     }
   } catch (e) {
     $('#legend-note').textContent = t('This layer did not load. Reload the page to try again.');
@@ -202,7 +228,7 @@ const tour = initTour($('#tour'), {
   closePanel: () => { if (panel.isOpen) panel.close(); },
   setStep: (n) => { tourStep = n; setHash(parseHash(location.hash), true); },
 });
-$('#tour-open').addEventListener('click', () => { hint.hidden = true; tour.start(1); });
+$('#tour-open').addEventListener('click', () => { hint.hidden = true; applyKingdom('animals', false); tour.start(1); }); // the tour's stops are animals
 
 // Migrations: the species with a MiCO network, by kind of animal, most connected first
 const GROUP_NAME: Record<string, string> = Object.fromEntries(Object.entries({ seaturtle: 'Sea turtles', mammal: 'Sea mammals', bird: 'Seabirds', fish: 'Fish and sharks' }).map(([k, v]) => [k, t(v)]));
@@ -358,6 +384,8 @@ document.addEventListener('keydown', (e) => {
 const apply = (s: ViewState) => {
   restoring = true;
   try {
+    const k: Kingdom = s.kingdom === 'plants' ? 'plants' : 'animals';
+    if (k !== kingdom) applyKingdom(k, false);
     if ((s.looked ?? false) !== looked) setLooked(s.looked ?? false);
     // a link to a tour stop: the stop opens its own view (place, species, layer); nothing below may undo it
     if (s.tour && !tour.open) { tour.start(s.tour); return; }

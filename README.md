@@ -5,7 +5,7 @@
   <img src="public/brand/life-atlas-logo-light.svg" alt="Life Atlas" height="72">
 </picture>
 
-**Click anywhere on Earth and see which animals live there, and where nobody has looked yet.**
+**Click anywhere on Earth and see which animals and plants live there, and where nobody has looked yet.**
 
 [**life.bristleconelab.org**](https://life.bristleconelab.org)
 
@@ -15,15 +15,17 @@
 
 ![Kenya: 8,968 animal species recorded inside its borders, and how well each kind of animal is known](docs/img/kenya-area.jpg)
 
-An open atlas of animal life on a 3D globe, built on [GBIF](https://www.gbif.org) and [Wikidata](https://www.wikidata.org).
+An open atlas of animal and plant life on a 3D globe, built on [GBIF](https://www.gbif.org) and [Wikidata](https://www.wikidata.org).
 
-- **Who lives here.** Click a spot to list the animals recorded around it: a 40 or 150 km square, the district,
+- **Animals and plants.** One switch under the search box: mammals, birds, fish and insects, or trees, flowers,
+  grasses, ferns, mosses and seaweeds, each with photos, names and the same tools.
+- **Who lives here.** Click a spot to list the animals or plants recorded around it: a 40 or 150 km square, the district,
   province or country it lies in, a protected area, or an area you draw. Photos and everyday names, filtered by kind,
   by threatened status, or by **mostly found here** (at least half of the species' records worldwide come from it).
 - **How well is it known.** For each kind of animal, the species recorded and a Chao1 lower bound for how many live
   there, with a 95 % interval and the sample coverage, and when someone last looked. The Serengeti: 700 bird species
   recorded of at least 767 (736–827); spiders too patchily recorded to judge.
-- **Any animal.** Search by everyday name in any language Wikidata knows, or by scientific name: where it has been
+- **Any animal or plant.** Search by everyday name in any language Wikidata knows, or by scientific name: where it has been
   recorded (any range of years), its Red List status, photos of the animal itself, how high or deep it lives, when in
   the year it is seen, size, lifespan, voice, its closest relatives, and real GPS journeys of tagged animals (113 species).
 - **Where people have looked.** All ~2.8 billion animal records in GBIF on one globe, or where nobody has recorded an

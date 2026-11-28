@@ -6,8 +6,8 @@ import { h, fmt, loadPhoto, download } from './dom';
 import { bboxToWkt, formatLatLon, geohash, geohashBounds, outerRings, ringsAreaKm2, ringsBox, ringsToWkt, type BBox, type Ring } from './geo';
 import type { AreaRef } from './state';
 import {
-  countByGroup, interleaveGroups, GROUPS, groupOfKeys, rankSpecies, THREATENED, verticalRange, ZONES,
-  type GroupId, type Taxon,
+  ALL_GROUPS, countByGroup, groupsFor, interleaveGroups, groupOfKeys, KINGDOM_NAME, kingdomOfName, rankSpecies, THREATENED, verticalRange, ZONES,
+  type GroupId, type Kingdom, type Taxon,
 } from './taxa';
 import { articleTitle, commonsAudio, commonsThumbs, type WikiInfo } from './wiki';
 import { monthChart, monthsFromFacet, renderJourneys, seasonLine, type JourneyHost } from './journeys';
@@ -42,6 +42,8 @@ export interface PanelHost {
   opened(open: boolean): void;
   focusSearch(placeholder: string): void;
   journeys: JourneyHost;
+  /** A species of the other kingdom was opened (search, link): the switch and the record layer follow it. */
+  useKingdom(k: Kingdom): void;
 }
 
 /** What a tile or a page needs about a species, from Wikidata, GBIF and iNaturalist. */
@@ -74,6 +76,10 @@ export class Panel {
   }
 
   get isOpen() { return !this.root.hidden; }
+  /** The place the panel lists now (not a species page), to list it again for the other kingdom. */
+  get placeShown(): { lat: number; lon: number; area?: AreaRef; label?: string } | null {
+    return this.isOpen && !this.species && this.place ? { lat: this.place.lat, lon: this.place.lon, area: this.place.area, label: this.place.label } : null;
+  }
   rememberPlace(lat: number, lon: number, area?: AreaRef, label?: string) { this.place = { lat, lon, area, label }; }
 
   close(writeHash = true) {
@@ -152,24 +158,24 @@ export class Panel {
     const nav = from ? h('button', { class: 'back', text: tx('Back to {0}', from.name), on: { click: () => this.showSpecies(from.id) } }) : null;
     const areaRow = this.areaChooser(lat, lon, area, signal, t);
     const pageLink = h('p', { class: 'country-link', attrs: { hidden: '' } });
-    const summary = h('p', { class: 'summary', text: tx('Finding animals recorded here…') });
+    const summary = h('p', { class: 'summary', text: tx('Finding species recorded here…') });
     this.body.append(...[nav, h('header', { class: 'place-head' }, title, sub), areaRow, pageLink, summary].filter((x): x is HTMLElement => !!x));
     if (area.kind !== 'gadm') {
       api.placeName(lat, lon, this.lang, signal).then(async (n) => {
         if (!n || t !== this.token) return;
         if (area.kind === 'square' || label) { if (!label) title.textContent = n.name; else sub.textContent = n.name; sub.hidden = false; }
-        if (n.cc) this.linkCountry(pageLink, n.cc, n.name.split(', ').at(-1) ?? n.cc);
+        if (n.cc && api.currentKingdom() === 'animals') this.linkCountry(pageLink, n.cc, n.name.split(', ').at(-1) ?? n.cc);
       });
     } else if (/^[A-Z]{3}$/.test(area.id)) {
-      api.gbifRegion(area.id, signal).then(() => api.placeName(lat, lon, this.lang, signal)).then((n) => { if (n?.cc && t === this.token) this.linkCountry(pageLink, n.cc, n.name.split(', ').at(-1) ?? n.cc); }).catch(() => {});
+      api.gbifRegion(area.id, signal).then(() => api.placeName(lat, lon, this.lang, signal)).then((n) => { if (n?.cc && t === this.token && api.currentKingdom() === 'animals') this.linkCountry(pageLink, n.cc, n.name.split(', ').at(-1) ?? n.cc); }).catch(() => {});
     }
 
     const tell = (n: number, rec: number) => {
-      summary.textContent = tx('{0} of animals recorded in {1}, from {2} records.', tn(n, '{0} species', '{0} species'), area.kind === 'gadm' ? title.textContent ?? areaText : areaText, fmt(rec));
+      summary.textContent = tx('{0} recorded in {1}, from {2} records.', api.currentKingdom() === 'plants' ? tn(n, '{0} plant species', '{0} plant species') : tn(n, '{0} animal species', '{0} animal species'), area.kind === 'gadm' ? title.textContent ?? areaText : areaText, fmt(rec));
     };
     // The all-animals answer comes first: the count shows while the kinds are still sorting.
     const sorting = h('div', { class: 'sorting' },
-      h('p', { class: 'fine', text: tx('Sorting them by kind of animal…') }),
+      h('p', { class: 'fine', text: tx('Sorting them by kind…') }),
       h('ul', { class: 'mosaic' }, ...Array.from({ length: 6 }, () => h('li', { class: 'tile-skeleton', attrs: { 'aria-hidden': 'true' } }))));
     const early = (c: api.Checklist) => {
       if (t !== this.token || !c.list.length) return;
@@ -192,25 +198,25 @@ export class Panel {
     }
     if (t !== this.token) return;
     if (!list.length) {
-      summary.textContent = area.kind === 'square' ? tx('Nobody has recorded an animal in this square yet. Switch on "Where people have looked" to find well-studied ground.') : tx('Nobody has recorded an animal in this area yet.');
+      summary.textContent = area.kind === 'square' ? tx('Nothing of this kind has been recorded in this square yet. Switch on "Where people have looked" to find well-studied ground.') : tx('Nothing of this kind has been recorded in this area yet.');
       return;
     }
     sorting.remove();
     tell(list.length, records);
     const survey = this.body.appendChild(this.surveyBox(list, cut, where, signal, t));
     if (cut.length) survey.before(h('p', { class: 'fine', text: tx('{0}: more than 3,000 species on record here; the list shows the 3,000 most recorded.', cut.map((g) => GROUP_LABEL[g]).join(', ')) }));
-    if (records < FEW_RECORDS && area.kind === 'square') this.body.append(h('p', { class: 'callout', text: tx('Few people have looked here. Most of the animals in this square have never been recorded, so this list is only a start.') }));
+    if (records < FEW_RECORDS && area.kind === 'square') this.body.append(h('p', { class: 'callout', text: tx('Few people have looked here. Most of what lives in this square has never been recorded, so this list is only a start.') }));
 
     const counts = countByGroup(list);
     let mixed = interleaveGroups(list);
     let active: GroupId | 'all' = 'all';
-    const chips = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': tx('Filter by kind of animal') } });
+    const chips = h('div', { class: 'chips', attrs: { role: 'group', 'aria-label': tx('Filter by kind') } });
     const grid = h('ul', { class: 'mosaic' });
     const more = h('button', { class: 'btn more', text: tx('Show more') });
     // find in this list, and threatened only: both narrow whatever the kind chips show
     let query = '', onlyThreat = false, threat: Map<number, string> | null = null, looking = 0;
     let onlyHere = false, share: Map<number, number> | null = null, unchecked = 0, counting = false, progress = '';
-    const find = h('input', { class: 'list-find', attrs: { type: 'search', placeholder: tx('Find in this list'), 'aria-label': tx('Find an animal in this list'), autocomplete: 'off', spellcheck: 'false' } }) as HTMLInputElement;
+    const find = h('input', { class: 'list-find', attrs: { type: 'search', placeholder: tx('Find in this list'), 'aria-label': tx('Find a species in this list'), autocomplete: 'off', spellcheck: 'false' } }) as HTMLInputElement;
     const threatBtn = h('button', { class: 'chip threat', attrs: { 'aria-pressed': 'false' }, text: tx('Threatened only') });
     const hereBtn = h('button', { class: 'chip here', attrs: { 'aria-pressed': 'false', title: tx('Species with at least half of all their GBIF records from this area') }, text: tx('Mostly found here') });
     const listNote = h('p', { class: 'fine list-note', attrs: { 'aria-live': 'polite' } });
@@ -244,7 +250,7 @@ export class Panel {
       onlyThreat = !onlyThreat;
       threatBtn.setAttribute('aria-pressed', String(onlyThreat));
       if (onlyThreat && !threat) {
-        listNote.textContent = tx('Finding the threatened animals here…');
+        listNote.textContent = tx('Finding the threatened species here…');
         threat = await api.gbifThreatenedIn(where, signal).catch(() => null);
         if (t !== this.token) return;
         if (!threat) { listNote.textContent = tx('The Red List did not load; try again.'); onlyThreat = false; threatBtn.setAttribute('aria-pressed', 'false'); return; }
@@ -290,7 +296,7 @@ export class Panel {
       if (onlyHere && share) listNote.textContent = [noteFor(shown.length), progress].filter(Boolean).join(' ');
       if (onlyThreat && threat) listNote.textContent = tx('{0} (IUCN: critically endangered, endangered or vulnerable).', tn(shown.length, '{0} threatened species', '{0} threatened species'));
       grid.replaceChildren();
-      if (!shown.length) grid.append(h('li', { class: 'mosaic-empty', text: query ? tx('No animal in this list matches. Names are still being looked up for some.') : tx('None here.') }));
+      if (!shown.length) grid.append(h('li', { class: 'mosaic-empty', text: query ? tx('Nothing in this list matches. Names are still being looked up for some.') : tx('None here.') }));
       let n = 0;
       const page = () => {
         const slice = shown.slice(n, n + PAGE);
@@ -313,7 +319,7 @@ export class Panel {
       return b;
     };
     chips.append(chip('all', tx('All'), list.length));
-    for (const g of GROUPS) if (counts.get(g.id)) chips.append(chip(g.id, GROUP_LABEL[g.id], counts.get(g.id)!));
+    for (const g of groupsFor(api.currentKingdom())) if (counts.get(g.id)) chips.append(chip(g.id, GROUP_LABEL[g.id], counts.get(g.id)!));
     for (let i = 0; i < 6; i++) grid.append(h('li', { class: 'tile-skeleton', attrs: { 'aria-hidden': 'true' } }));
     const csv = h('button', { class: 'btn small quiet', text: tx('Download the list (CSV)') });
     csv.addEventListener('click', async () => {
@@ -336,14 +342,14 @@ export class Panel {
       csv.disabled = false;
       if (signal.aborted) return;
       const rows = [['gbif_key', 'scientific_name', 'common_name', 'group', 'records_in_area', 'gbif_url'],
-        ...list.map((x) => [x.key, this.known.get(x.key)?.sci ?? '', this.known.get(x.key)?.name ?? '', GROUPS.find((g) => g.id === x.group)!.label, x.records, `https://www.gbif.org/species/${x.key}`])];
+        ...list.map((x) => [x.key, this.known.get(x.key)?.sci ?? '', this.known.get(x.key)?.name ?? '', ALL_GROUPS.find((g) => g.id === x.group)!.label, x.records, `https://www.gbif.org/species/${x.key}`])];
       download(`fauna-${area.kind === 'gadm' ? area.id : `${lat.toFixed(2)}_${lon.toFixed(2)}`}.csv`, toCsv(rows), 'text/csv');
     });
     this.share = null;
     this.body.append(h('div', { class: 'list-tools' }, find, threatBtn, hereBtn), listNote, chips, grid, more,
       h('p', { class: 'fine', text: tx('The mixed view takes each kind in turn and leads with species that have a photo; insects, spiders and worms take a turn less often, because they would fill the screen. Record counts reflect where people looked and what they looked for, not only what is common.') }),
       h('div', { class: 'btn-row export' }, csv),
-      h('p', { class: 'fine cite', text: tx('Cite: ') + `GBIF.org (${new Date().toISOString().slice(0, 10)}) GBIF Occurrence Search, Animalia, ${Object.entries(where).map(([k, v]) => `${k}=${v}`).join(', ')}, https://www.gbif.org` }));
+      h('p', { class: 'fine cite', text: tx('Cite: ') + `GBIF.org (${new Date().toISOString().slice(0, 10)}) GBIF Occurrence Search, ${KINGDOM_NAME[api.currentKingdom()]}, ${Object.entries(where).map(([k, v]) => `${k}=${v}`).join(', ')}, https://www.gbif.org` }));
     more.hidden = true;
 
     const head = mixed.slice(0, PREFETCH);
@@ -398,9 +404,9 @@ export class Panel {
    *  group that is recorded with similar effort), and the years of its first and last record. */
   private surveyBox(list: Taxon[], cut: GroupId[], where: api.Where, signal: AbortSignal, t: number): HTMLElement {
     const box = h('div', { class: 'survey' });
-    const rows = GROUPS.filter((g) => g.id !== 'other' && !cut.includes(g.id))
+    const rows = groupsFor(api.currentKingdom()).filter((g) => g.gbif && !cut.includes(g.id))
       .map((g) => ({ g, c: chao1(list.filter((x) => x.group === g.id).map((x) => x.records)) }))
-      .filter((x): x is { g: (typeof GROUPS)[number]; c: NonNullable<ReturnType<typeof chao1>> } => !!x.c)
+      .filter((x): x is { g: (typeof ALL_GROUPS)[number]; c: NonNullable<ReturnType<typeof chao1>> } => !!x.c)
       .sort((a, b) => b.c.observed - a.c.observed).slice(0, 6);
     if (rows.length) {
       box.append(h('p', { class: 'survey-title', text: tx('How well is this ground known?') }));
@@ -421,14 +427,14 @@ export class Panel {
               ? tx('{0} recorded; far more live here than anyone has recorded', fmt(c.observed))
               : tx('{0} recorded; too few records to judge (coverage {1} %)', fmt(c.observed), cov) })));
       }
-      box.append(table, h('p', { class: 'fine', text: tx('Per kind of animal: the species recorded and a Chao1 lower bound for how many live here (95 % interval), from how many species were recorded only once or twice. Below 90 % sample coverage the records are too patchy to judge. Records stand in for individuals, so read it as a guide to how well the ground is known, not a count.') }));
+      box.append(table, h('p', { class: 'fine', text: tx('Per kind: the species recorded and a Chao1 lower bound for how many live here (95 % interval), from how many species were recorded only once or twice. Below 90 % sample coverage the records are too patchy to judge. Records stand in for individuals, so read it as a guide to how well the ground is known, not a count.') }));
     }
     api.gbifFacet(where, 'year', 400, signal).then((ys) => {
       if (t !== this.token) return;
       const years = ys.map((y) => Number(y.name)).filter((y) => y >= 1758 && y <= new Date().getUTCFullYear()); // 1758: Linnaeus; 1700 is a placeholder
       if (!years.length) return;
       const first = Math.min(...years), last = Math.max(...years), age = new Date().getUTCFullYear() - last;
-      box.append(h('p', { class: 'fine', text: age > 10 ? tx('Records from {0} to {1}: nobody has recorded an animal here for {2} years.', first, last, age)
+      box.append(h('p', { class: 'fine', text: age > 10 ? tx('Records from {0} to {1}: nothing of this kind has been recorded here for {2} years.', first, last, age)
         : tx('Records from {0} to {1}.', first, last) }));
     }).catch(() => {});
     return box;
@@ -619,7 +625,9 @@ export class Panel {
       this.speciesActions(actions, id, common ?? sci, sci);
     };
     setName(firstName);
-    const group = groupOfKeys(sp.classKey, sp.phylumKey, sp.orderKey);
+    const kingdom = kingdomOfName(sp.kingdom);
+    if (kingdom !== api.currentKingdom()) this.host.useKingdom(kingdom);
+    const group = groupOfKeys(sp.classKey, sp.phylumKey, sp.orderKey, kingdom);
     lineage.textContent = [GROUP_LABEL[group], sp.family && tx('family {0}', sp.family), sp.order && tx('order {0}', sp.order)].filter(Boolean).join(', ');
     if (red && IUCN_LABEL[red]) { status.hidden = false; status.append(h('span', { class: `iucn iucn-${red}`, text: IUCN_LABEL[red] }), tx(' on the IUCN Red List')); }
 
@@ -759,7 +767,7 @@ export class Panel {
     const grid = h('ul', { class: 'mosaic small' });
     box.append(h('h3', { text: r.by === 'genus' ? tx('Relatives in the genus {0}', sp.genus ?? '') : tx('Relatives in the family {0}', sp.family ?? '') }), grid);
     box.hidden = false;
-    const group = groupOfKeys(sp.classKey, sp.phylumKey, sp.orderKey);
+    const group = groupOfKeys(sp.classKey, sp.phylumKey, sp.orderKey, kingdomOfName(sp.kingdom));
     this.fillTiles(t, grid, r.list.map((x) => ({ key: x.key, records: x.records, group })), signal);
   }
 
@@ -866,7 +874,7 @@ export class Panel {
       const [a, b] = await Promise.all([api.gbifCount({ taxonKey: id, year: '1758,1999' }, signal).catch(() => 0), api.gbifCount({ taxonKey: id, year: `2000,${new Date().getUTCFullYear()}` }, signal).catch(() => 0)]);
       if (t !== this.token || !on) return;
       out.lastElementChild!.replaceWith(h('p', { text: tx('{0} records before 2000, {1} since 2000.', fmt(a), fmt(b)) }),
-        h('p', { class: 'fine', text: tx('Where people looked changed even more than where animals live: phone apps such as iNaturalist and eBird made records since 2000, and above all since 2010, far more common and far more urban. A place that appears only recently was usually first looked at recently.') }));
+        h('p', { class: 'fine', text: tx('Where people looked changed even more than where species live: phone apps such as iNaturalist and eBird made records since 2000, and above all since 2010, far more common and far more urban. A place that appears only recently was usually first looked at recently.') }));
     });
   }
 
@@ -905,7 +913,7 @@ export class Panel {
     const nm = (x: typeof A) => x.info.name ?? (lang === 'en' && x.sp!.vernacularName ? capital(x.sp!.vernacularName) : sciOf(x));
     const vr = (x: typeof A) => { const r = verticalRange(x.zones.zones, x.zones.values); return r ? `${fmt(r.from)} … ${fmt(r.to)} m` : '—'; };
     const photo = (x: typeof A) => {
-      const g = groupOfKeys(x.sp!.classKey, x.sp!.phylumKey, x.sp!.orderKey);
+      const g = groupOfKeys(x.sp!.classKey, x.sp!.phylumKey, x.sp!.orderKey, kingdomOfName(x.sp!.kingdom));
       const f = h('div', { class: `tile-photo g-${g}` }, silhouette(g));
       if (x.info.image) loadPhoto(f, commonsThumbs(x.info.image, 330), '', true);
       return f;
@@ -914,7 +922,7 @@ export class Panel {
     table.replaceChildren(
       h('div', { class: 'ck' }), h('button', { class: 'cmp-head a', on: { click: () => this.showSpecies(a) } }, photo(A), h('strong', { text: nm(A) }), h('span', { class: 'latin', text: sciOf(A) })),
       h('button', { class: 'cmp-head b', on: { click: () => this.showSpecies(b) } }, photo(B), h('strong', { text: nm(B) }), h('span', { class: 'latin', text: sciOf(B) })),
-      ...row(tx('Kind'), GROUP_LABEL[groupOfKeys(A.sp.classKey, A.sp.phylumKey, A.sp.orderKey)], GROUP_LABEL[groupOfKeys(B.sp.classKey, B.sp.phylumKey, B.sp.orderKey)]),
+      ...row(tx('Kind'), GROUP_LABEL[groupOfKeys(A.sp.classKey, A.sp.phylumKey, A.sp.orderKey, kingdomOfName(A.sp.kingdom))], GROUP_LABEL[groupOfKeys(B.sp.classKey, B.sp.phylumKey, B.sp.orderKey, kingdomOfName(B.sp.kingdom))]),
       ...row(tx('Red List'), A.red ? IUCN_LABEL[A.red] ?? '—' : '—', B.red ? IUCN_LABEL[B.red] ?? '—' : '—'),
       ...row(tx('Records'), fmt(A.total), fmt(B.total)),
       ...row(tx('Usually at'), vr(A), vr(B)));
@@ -956,4 +964,4 @@ function openShot(shots: Shot[], i: number) {
 }
 
 /** Kinds of animal recorded too patchily for a richness estimate (see surveyBox). */
-const UNDERSAMPLED = new Set<GroupId>(['insects', 'spiders', 'crustaceans', 'molluscs', 'worms', 'corals', 'echinoderms']);
+const UNDERSAMPLED = new Set<GroupId>(['insects', 'spiders', 'crustaceans', 'molluscs', 'worms', 'corals', 'echinoderms', 'mosses', 'algae']);

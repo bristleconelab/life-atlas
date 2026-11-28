@@ -2,7 +2,7 @@
 // ("Tashkent", "Serengeti", "Aral Sea"). Keyboard friendly (arrows, Enter, Escape).
 import * as api from './api';
 import { h, loadPhoto } from './dom';
-import { groupOfKeys, type GroupId } from './taxa';
+import { groupOfKeys, kingdomOfName, type GroupId } from './taxa';
 import { GROUP_LABEL } from './labels';
 import { commonsThumbs } from './wiki';
 import { silhouette } from './silhouettes';
@@ -27,7 +27,7 @@ export function mergeGbif(results: api.GbifSpecies[], query: string, wdKeys: num
     const exact = names.includes(ql) || (r.canonicalName ?? '').toLowerCase() === ql;
     const prev = out.get(id);
     if (prev) { prev.exact ||= exact; prev.common ??= r.vernacularName; continue; }
-    out.set(id, { id, scientificName: r.canonicalName ?? r.scientificName, group: groupOfKeys(r.classKey, r.phylumKey, r.orderKey), exact, common: r.vernacularName });
+    out.set(id, { id, scientificName: r.canonicalName ?? r.scientificName, group: groupOfKeys(r.classKey, r.phylumKey, r.orderKey, kingdomOfName(r.kingdom)), exact, common: r.vernacularName });
   }
   for (const k of wdKeys) { const x = out.get(k); if (x) x.exact = true; }
   return [...out.values()];
@@ -75,8 +75,14 @@ export function initSearch(input: HTMLInputElement, list: HTMLUListElement, stat
     ]);
     if (my !== seq) return;
     const wdKeys = val(wd);
-    const wdSpecies = (await Promise.all(wdKeys.slice(0, 6).map((k) => api.gbifSpecies(k, signal).catch(() => null)))).filter((x): x is api.GbifSpecies => !!x && x.kingdom === 'Animalia');
-    const all = mergeGbif([...wdSpecies, ...val(s1), ...val(s2)], q, wdKeys);
+    const wdSpecies = (await Promise.all(wdKeys.slice(0, 6).map((k) => api.gbifSpecies(k, signal).catch(() => null)))).filter((x): x is api.GbifSpecies => !!x && (x.kingdom === 'Animalia' || x.kingdom === 'Plantae'));
+    // a common name that Wikidata gives to a genus ("baobab" is Adansonia): its most recorded species stand for it,
+    // marked as exact matches, so the African baobab comes first rather than a rare species with "baobab" in its name
+    const genera = wdSpecies.filter((x) => x.rank === 'GENUS').slice(0, 2);
+    const fromGenus = (await Promise.all(genera.map((g) => api.gbifFacet({ taxonKey: g.key }, 'speciesKey', 2, signal).catch(() => []))))
+      .flat().map((x) => Number(x.name));
+    const genusSpecies = (await Promise.all(fromGenus.map((k) => api.gbifSpecies(k, signal).catch(() => null)))).filter((x): x is api.GbifSpecies => !!x);
+    const all = mergeGbif([...wdSpecies, ...genusSpecies, ...val(s1), ...val(s2)], q, [...wdKeys, ...fromGenus]);
     const recs = new Map<number, number>();
     if (all.length) {
       const f = await api.gbifFacet({ taxonKey: all.slice(0, 30).map((x) => x.id) }, 'speciesKey', 30, signal).catch(() => []);
@@ -94,12 +100,12 @@ export function initSearch(input: HTMLInputElement, list: HTMLUListElement, stat
     if (!items.length) {
       status.textContent = [s1, wd, places].every((r) => r.status === 'rejected')
         ? t('Search is not answering right now. Check the connection and try again.')
-        : t('No animal or place called "{0}". Try another name, or the scientific name.', q);
+        : t('No animal, plant or place called "{0}". Try another name, or the scientific name.', q);
       list.append(h('li', { class: 'empty', text: status.textContent }));
     } else status.textContent = t('{0} results', items.length);
     items.forEach((it, i) => {
       if (it.kind === 'place' && (i === 0 || items[i - 1].kind !== 'place')) list.append(h('li', { class: 'hits-head', text: t('Places'), attrs: { role: 'presentation' } }));
-      if (it.kind === 'taxon' && pl.length && (i === 0 || items[i - 1].kind !== 'taxon')) list.append(h('li', { class: 'hits-head', text: t('Animals'), attrs: { role: 'presentation' } }));
+      if (it.kind === 'taxon' && pl.length && (i === 0 || items[i - 1].kind !== 'taxon')) list.append(h('li', { class: 'hits-head', text: t('Species'), attrs: { role: 'presentation' } }));
       const li = it.kind === 'taxon' ? taxonRow(it.hit) : placeRow(it.place);
       if (it.kind === 'taxon') li.dataset.taxon = String(it.hit.id);
       li.id = `hit-${i}`;

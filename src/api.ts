@@ -7,14 +7,21 @@
 //   Photon      https://photon.komoot.io       places by name (OpenStreetMap; made for search-as-you-type)
 //   Nominatim   https://nominatim.openstreetmap.org  the name of a clicked point on land (one request per click)
 //   Marine Regions https://www.marineregions.org  the name of a clicked point at sea
-import { GROUPS, planGroups, signedHeights, WILD_BASIS, zoneCounts, ZONES, type Taxon } from './taxa';
+import { groupsFor, KINGDOM_KEY, otherOf, planGroups, signedHeights, WILD_BASIS, zoneCounts, ZONES, type Kingdom, type Taxon } from './taxa';
 import { parseWikidata, type WikiInfo } from './wiki';
 
 const GBIF = 'https://api.gbif.org/v1';
 /** GBIF Backbone Taxonomy. */
 const BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 /** Animals, wild, with coordinates GBIF found no problem with, and present (not "absent" survey rows). */
-const CLEAN = { kingdomKey: 1, hasCoordinate: 'true', hasGeospatialIssue: 'false', occurrenceStatus: 'PRESENT', basisOfRecord: WILD_BASIS };
+const BASE = { hasCoordinate: 'true', hasGeospatialIssue: 'false', occurrenceStatus: 'PRESENT', basisOfRecord: WILD_BASIS };
+/** The kingdom the globe shows (animals or plants): area queries (a square, a region, the record layer) take it; a
+ *  query about one species does not need it, its taxon key decides. */
+let kingdom: Kingdom = 'animals';
+export function setKingdom(k: Kingdom) { kingdom = k; }
+export const currentKingdom = () => kingdom;
+/** Clean records of the current kingdom, unless the filter names a taxon. */
+const clean = (filter: Params = {}): Params => ('taxonKey' in filter ? BASE : { ...BASE, kingdomKey: KINGDOM_KEY[kingdom] });
 
 export class HttpError extends Error {
   /** Seconds the server asked us to wait (Retry-After on 429/503), when it said. */
@@ -147,20 +154,23 @@ export type Where = Params;
 export async function gbifChecklist(where: Where, signal?: AbortSignal, onAll?: (c: Checklist) => void): Promise<Checklist> {
   const LIMIT = 3000;
   const ask = (filter: Params) => getJSON<Search>(`${GBIF}/occurrence/search?${qs({
-    ...CLEAN, ...where, limit: 0, facet: 'speciesKey', facetLimit: LIMIT, ...filter })}`, { signal, timeoutMs: 40000 });
+    ...clean(where), ...where, limit: 0, facet: 'speciesKey', facetLimit: LIMIT, ...filter })}`, { signal, timeoutMs: 40000 });
   // One request for all animals, with record counts per class and phylum: GBIF limits the request rate, so the
   // per-group requests go out only for the kinds of animal that are there (planGroups). Birds and mammals are on
   // record nearly everywhere, land and sea, so they go out with it rather than after it.
-  const early = new Map(GROUPS.filter((g) => g.id === 'birds' || g.id === 'mammals').map((g) => [g.id, ask(g.gbif!)]));
+  // (for plants: the broad-leaved and the monocots, which hold nine records in ten)
+  const groups = groupsFor(kingdom), other = otherOf(kingdom), k = kingdom;
+  const EARLY = k === 'plants' ? ['broadleaf', 'monocots'] : ['birds', 'mammals'];
+  const early = new Map(groups.filter((g) => EARLY.includes(g.id)).map((g) => [g.id, ask(g.gbif!)]));
   for (const p of early.values()) p.catch(() => {}); // awaited below; not an unhandled rejection meanwhile
   const all = await ask({ facet: ['speciesKey', 'classKey', 'orderKey', 'phylumKey'] });
   const counts = (field: string) => all.facets?.find((f) => f.field === field)?.counts ?? [];
   const ac = counts('SPECIES_KEY');
   const truncated = ac.length >= LIMIT;
-  onAll?.({ list: ac.map((x) => ({ key: Number(x.name), records: x.count, group: 'other' as const })), records: all.count, truncated, cut: [] });
+  onAll?.({ list: ac.map((x) => ({ key: Number(x.name), records: x.count, group: other })), records: all.count, truncated, cut: [] });
   const byKey = new Map(['CLASS_KEY', 'ORDER_KEY', 'PHYLUM_KEY'].flatMap((f) => counts(f).map((x) => [Number(x.name), x.count] as const)));
-  const plan = planGroups(all.count, byKey, !truncated, [...early.keys()]);
-  const asked = GROUPS.filter((g) => plan.ask.includes(g.id) || early.has(g.id));
+  const plan = planGroups(all.count, byKey, !truncated, [...early.keys()], k);
+  const asked = groups.filter((g) => plan.ask.includes(g.id) || early.has(g.id));
   const parts = await Promise.all(asked.map((g) => early.get(g.id) ?? ask(g.gbif!)));
   const out = new Map<number, Taxon>();
   const cut: Taxon['group'][] = [];
@@ -177,7 +187,7 @@ export async function gbifChecklist(where: Where, signal?: AbortSignal, onAll?: 
 
 /** Occurrence count for any filter (animals, clean coordinates). */
 export async function gbifCount(filter: Params, signal?: AbortSignal): Promise<number> {
-  const r = await getJSON<Search>(`${GBIF}/occurrence/search?${qs({ ...CLEAN, limit: 0, ...filter })}`, { signal });
+  const r = await getJSON<Search>(`${GBIF}/occurrence/search?${qs({ ...clean(filter), limit: 0, ...filter })}`, { signal });
   return r.count;
 }
 /** Records per vertical zone (ZONES) for a species: one request faceting the distinct elevation and depth values,
@@ -185,7 +195,7 @@ export async function gbifCount(filter: Params, signal?: AbortSignal): Promise<n
 export interface Vertical { zones: number[]; values: [number, number][] | null }
 export async function gbifVertical(key: number, signal?: AbortSignal): Promise<Vertical> {
   const LIMIT = 5000;
-  const r = await getJSON<Search>(`${GBIF}/occurrence/search?${qs({ ...CLEAN, taxonKey: key, limit: 0, facet: ['elevation', 'depth'], facetLimit: LIMIT })}`, { signal });
+  const r = await getJSON<Search>(`${GBIF}/occurrence/search?${qs({ ...BASE, taxonKey: key, limit: 0, facet: ['elevation', 'depth'], facetLimit: LIMIT })}`, { signal });
   const f = (field: string) => r.facets?.find((x) => x.field === field)?.counts ?? [];
   if (f('ELEVATION').length < LIMIT && f('DEPTH').length < LIMIT) return { zones: zoneCounts(f('ELEVATION'), f('DEPTH')), values: signedHeights(f('ELEVATION'), f('DEPTH')) };
   // GBIF ranges include both ends: stop each zone just below the next one's start, so no record counts twice
@@ -283,14 +293,14 @@ export async function parkOutline(name: string, lat: number, lon: number, signal
 
 /** Facet counts (month, year...) for any filter. */
 export async function gbifFacet(filter: Params, facet: string, limit = 400, signal?: AbortSignal): Promise<{ name: string; count: number }[]> {
-  const r = await getJSON<Search>(`${GBIF}/occurrence/search?${qs({ ...CLEAN, limit: 0, facet, facetLimit: limit, ...filter })}`, { signal });
+  const r = await getJSON<Search>(`${GBIF}/occurrence/search?${qs({ ...clean(filter), limit: 0, facet, facetLimit: limit, ...filter })}`, { signal });
   return r.facets?.[0]?.counts ?? [];
 }
 
 export interface GbifSpecies {
   key: number; scientificName: string; canonicalName?: string; vernacularName?: string; rank?: string; taxonomicStatus?: string;
   acceptedKey?: number; kingdom?: string; phylum?: string; class?: string; order?: string; family?: string;
-  phylumKey?: number; classKey?: number; orderKey?: number; nubKey?: number; genus?: string; genusKey?: number; familyKey?: number;
+  phylumKey?: number; classKey?: number; orderKey?: number; nubKey?: number; genus?: string; genusKey?: number; familyKey?: number; kingdomKey?: number;
 }
 export function gbifSpecies(key: number, signal?: AbortSignal, low = false): Promise<GbifSpecies> {
   return getJSON(`${GBIF}/species/${Math.trunc(key)}`, { signal, low });
@@ -328,14 +338,14 @@ export async function gbifRedList(key: number, signal?: AbortSignal): Promise<st
   return r?.code && r.code !== 'NE' ? r.code : null;
 }
 
-/** Species search by common or scientific name in the backbone, animals only. */
+/** Species search by common or scientific name in the backbone, animals and plants (GBIF ORs repeated keys). */
 export async function gbifSearch(text: string, signal?: AbortSignal): Promise<GbifSpecies[]> {
-  const r = await getJSON<{ results: GbifSpecies[] }>(`${GBIF}/species/search?${qs({ q: text, datasetKey: BACKBONE, highertaxonKey: 1, rank: 'SPECIES', limit: 20 })}`, { signal });
+  const r = await getJSON<{ results: GbifSpecies[] }>(`${GBIF}/species/search?${qs({ q: text, datasetKey: BACKBONE, highertaxonKey: [1, 6], rank: 'SPECIES', limit: 20 })}`, { signal });
   return r.results ?? [];
 }
 export async function gbifSuggest(text: string, signal?: AbortSignal): Promise<GbifSpecies[]> {
   const r = await getJSON<GbifSpecies[]>(`${GBIF}/species/suggest?${qs({ q: text, datasetKey: BACKBONE, limit: 10 })}`, { signal });
-  return (r ?? []).filter((x) => x.kingdom === 'Animalia');
+  return (r ?? []).filter((x) => x.kingdom === 'Animalia' || x.kingdom === 'Plantae');
 }
 
 /** One openly licensed photo from iNaturalist research-grade records in GBIF, for species Wikidata has none for. */

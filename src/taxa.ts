@@ -1,4 +1,4 @@
-// Kinds of animals a non-specialist recognises (as GBIF backbone keys), the vertical zones from the deep sea to the
+// Kinds of animals and plants a non-specialist recognises (as GBIF backbone keys), the vertical zones from the deep sea to the
 // mountain tops, and small summaries. Pure (test/taxa.test.ts).
 
 /** A species recorded somewhere: its GBIF key, records there, and the kind of animal it is. */
@@ -12,7 +12,13 @@ export interface Taxon {
 
 export type GroupId =
   | 'mammals' | 'birds' | 'reptiles' | 'amphibians' | 'fish' | 'sharks' | 'insects' | 'spiders' | 'crustaceans'
-  | 'molluscs' | 'corals' | 'echinoderms' | 'worms' | 'other';
+  | 'molluscs' | 'corals' | 'echinoderms' | 'worms' | 'other'
+  | 'broadleaf' | 'monocots' | 'conifers' | 'ferns' | 'mosses' | 'algae' | 'plantOther';
+
+/** The kingdoms the atlas shows, and their GBIF backbone keys. */
+export type Kingdom = 'animals' | 'plants';
+export const KINGDOM_KEY: Record<Kingdom, number> = { animals: 1, plants: 6 };
+export const KINGDOM_NAME: Record<Kingdom, string> = { animals: 'Animalia', plants: 'Plantae' };
 
 /** Records of living animals in the wild: everything but fossils (megalodon, mammoths) and zoo or aquarium animals
  *  (LIVING_SPECIMEN). Lists, counts, map tiles and the static pages all take this filter, so they agree. */
@@ -48,6 +54,26 @@ export const GROUPS: { id: GroupId; label: string; gbif?: Filter }[] = [
   { id: 'worms', label: 'Worms and leeches', gbif: { phylumKey: [42, 5967481, 108] } },
   { id: 'other', label: 'Everything else' },
 ];
+/** Kinds of plants and algae (GBIF backbone keys, checked 2026-11-28): flowering plants split into the broad-leaved
+ *  (Magnoliopsida: trees, shrubs and most herbs) and the monocots (Liliopsida: grasses, lilies, orchids, palms);
+ *  conifers with cycads, ginkgo and Gnetales; ferns with clubmosses; mosses with liverworts and hornworts; red and
+ *  green algae and the charophytes. */
+export const PLANT_GROUPS: { id: GroupId; label: string; gbif?: Filter }[] = [
+  { id: 'broadleaf', label: 'Trees, shrubs and flowers', gbif: { classKey: [220] } },
+  { id: 'monocots', label: 'Grasses, lilies, orchids and palms', gbif: { classKey: [196] } },
+  { id: 'conifers', label: 'Conifers, cycads and ginkgo', gbif: { classKey: [194, 228, 244, 282] } },
+  { id: 'ferns', label: 'Ferns and clubmosses', gbif: { classKey: [7228684, 245] } },
+  { id: 'mosses', label: 'Mosses and liverworts', gbif: { phylumKey: [35, 9, 13] } },
+  { id: 'algae', label: 'Seaweeds and algae', gbif: { phylumKey: [106, 36, 7819616] } },
+  { id: 'plantOther', label: 'Other plants' },
+];
+export const ALL_GROUPS = [...GROUPS, ...PLANT_GROUPS];
+export const groupsFor = (k: Kingdom) => (k === 'plants' ? PLANT_GROUPS : GROUPS);
+/** The group left for whatever no other group of the kingdom holds. */
+export const otherOf = (k: Kingdom): GroupId => (k === 'plants' ? 'plantOther' : 'other');
+/** Kingdom of a group. */
+export const kingdomOf = (g: GroupId): Kingdom => (PLANT_GROUPS.some((x) => x.id === g) ? 'plants' : 'animals');
+
 /** Every backbone key that defines a group, whatever its rank (class, order or phylum): keys are unique across ranks. */
 export const groupKeys = (g: (typeof GROUPS)[number]): number[] => Object.values(g.gbif ?? {}).flat().map(Number);
 
@@ -57,29 +83,33 @@ export const groupKeys = (g: (typeof GROUPS)[number]): number[] => Object.values
  *  is not asked either: its species are the ones no other group returned (`rest`). Groups are disjoint, so "record
  *  counts add up to the total" means every species belongs to one of them. `asked`: groups already requested, never
  *  the one left to subtraction. Pure (test/taxa.test.ts). */
-export function planGroups(total: number, counts: Map<number, number>, complete: boolean, asked: GroupId[] = []): { ask: GroupId[]; rest: GroupId } {
-  const present = GROUPS.filter((g) => g.gbif).map((g) => ({ id: g.id, n: groupKeys(g).reduce((a, k) => a + (counts.get(k) ?? 0), 0) }))
+export function planGroups(total: number, counts: Map<number, number>, complete: boolean, asked: GroupId[] = [], kingdom: Kingdom = 'animals'): { ask: GroupId[]; rest: GroupId } {
+  const other = otherOf(kingdom);
+  const present = groupsFor(kingdom).filter((g) => g.gbif).map((g) => ({ id: g.id, n: groupKeys(g).reduce((a, k) => a + (counts.get(k) ?? 0), 0) }))
     .filter((g) => g.n > 0);
   const inGroups = present.reduce((a, g) => a + g.n, 0);
-  if (!complete || !present.length || inGroups !== total) return { ask: present.map((g) => g.id), rest: 'other' };
+  if (!complete || !present.length || inGroups !== total) return { ask: present.map((g) => g.id), rest: other };
   // the group left to subtraction must be one not requested already (birds and mammals go out early)
   const open = present.filter((g) => !asked.includes(g.id));
-  if (!open.length) return { ask: present.map((g) => g.id), rest: 'other' };
+  if (!open.length) return { ask: present.map((g) => g.id), rest: other };
   const biggest = open.reduce((a, b) => (b.n > a.n ? b : a));
   return { ask: present.filter((g) => g !== biggest).map((g) => g.id), rest: biggest.id };
 }
 
 
 /** Group of a GBIF species record from its class, phylum and order keys (for search hits and species pages). */
-export function groupOfKeys(classKey?: number | null, phylumKey?: number | null, orderKey?: number | null): GroupId {
+export function groupOfKeys(classKey?: number | null, phylumKey?: number | null, orderKey?: number | null, kingdom: Kingdom = 'animals'): GroupId {
+  const groups = groupsFor(kingdom), other = otherOf(kingdom);
   for (const k of [classKey, orderKey]) {
     if (k == null) continue;
-    const g = GROUPS.find((x) => x.gbif && (x.gbif.classKey ?? x.gbif.taxonKey)?.map(Number).includes(k));
+    const g = groups.find((x) => x.gbif && (x.gbif.classKey ?? x.gbif.taxonKey)?.map(Number).includes(k));
     if (g) return g.id;
   }
-  if (phylumKey != null) return GROUPS.find((x) => x.gbif?.phylumKey?.map(Number).includes(phylumKey))?.id ?? 'other';
-  return 'other';
+  if (phylumKey != null) return groups.find((x) => x.gbif?.phylumKey?.map(Number).includes(phylumKey))?.id ?? other;
+  return other;
 }
+/** Kingdom from a GBIF backbone record's kingdom name. */
+export const kingdomOfName = (name?: string | null): Kingdom => (name === 'Plantae' ? 'plants' : 'animals');
 
 /** IUCN Red List categories, in English (translated where shown: src/labels.ts). */
 export const IUCN_EN: Record<string, string> = {
@@ -100,14 +130,14 @@ export function countByGroup(list: Taxon[]): Map<GroupId, number> {
 }
 
 /** Groups whose members few people know by sight: they take a turn only every third round while others are left. */
-const QUIET = new Set<GroupId>(['insects', 'spiders', 'worms', 'other']);
+const QUIET = new Set<GroupId>(['insects', 'spiders', 'worms', 'other', 'mosses', 'algae', 'plantOther']);
 
 /** Round-robin across groups in the GROUPS order, each group most-recorded first, so a first screen in the Amazon
  *  is not 36 beetles nor 36 birds. */
-export function interleaveGroups<T extends Taxon>(ranked: T[]): T[] {
+export function interleaveGroups<T extends Taxon>(ranked: T[], groups = ALL_GROUPS): T[] {
   const by = new Map<GroupId, T[]>();
   for (const t of ranked) { if (!by.has(t.group)) by.set(t.group, []); by.get(t.group)!.push(t); }
-  const queues = GROUPS.map((g) => ({ id: g.id, q: by.get(g.id) ?? [], i: 0 })).filter((x) => x.q.length);
+  const queues = groups.map((g) => ({ id: g.id, q: by.get(g.id) ?? [], i: 0 })).filter((x) => x.q.length);
   const out: T[] = [];
   for (let round = 0; out.length < ranked.length; round++) {
     const loud = queues.some((x) => !QUIET.has(x.id) && x.i < x.q.length);

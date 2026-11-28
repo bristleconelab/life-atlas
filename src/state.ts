@@ -4,6 +4,7 @@
 // #at=..&sp=..               a species opened from a place (Back returns to the place)
 // #sp=..&vs=..               two species side by side
 // #tour=2                    a step of a guided tour
+// #k=plants&…                the plant kingdom (animals, the default, is left out)
 // #at=..&area=s4             the area around the point: s2/s4 = a larger/smaller square (s3, the default, is left out),
 //                            g:KEN.30_1 = a GADM region, p:x,y;x,y;… = a drawn shape (one or more rings joined by |)
 
@@ -11,7 +12,7 @@ export type AreaRef =
   | { kind: 'square'; precision: 2 | 3 | 4 }
   | { kind: 'gadm'; id: string }
   | { kind: 'shape'; rings: [number, number][][] };
-export interface ViewState { at?: { lat: number; lon: number }; area?: AreaRef; label?: string; sp?: number; vs?: number; looked?: boolean | 'age'; tour?: number }
+export interface ViewState { kingdom?: 'plants'; at?: { lat: number; lon: number }; area?: AreaRef; label?: string; sp?: number; vs?: number; looked?: boolean | 'age'; tour?: number }
 
 export function formatArea(a: AreaRef): string | null {
   if (a.kind === 'square') return a.precision === 3 ? null : `s${a.precision}`;
@@ -41,6 +42,7 @@ export function parseHash(hash: string): ViewState {
   if (s.at) { const area = parseArea(p.get('area')); if (area) s.area = area; }
   const label = p.get('name');
   if (s.area?.kind === 'shape' && label) s.label = label.slice(0, 120);
+  if (p.get('k') === 'plants') s.kingdom = 'plants';
   const sp = Number(p.get('sp'));
   if (Number.isInteger(sp) && sp > 0) s.sp = sp;
   const vs = Number(p.get('vs'));
@@ -54,6 +56,7 @@ export function parseHash(hash: string): ViewState {
 
 export function formatHash(s: ViewState): string {
   const parts: string[] = [];
+  if (s.kingdom === 'plants') parts.push('k=plants');
   if (s.at) parts.push(`at=${s.at.lat.toFixed(2)},${s.at.lon.toFixed(2)}`);
   const area = s.at && s.area ? formatArea(s.area) : null;
   if (area) parts.push(`area=${encodeURIComponent(area).replace(/%2C/g, ',').replace(/%3B/g, ';').replace(/%3A/g, ':').replace(/%7C/g, '|')}`);

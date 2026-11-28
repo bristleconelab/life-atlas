@@ -154,3 +154,22 @@ describe('trackAtHours', () => {
     expect(trackAtHours(tr, 60).head).toBeNull();
   });
 });
+
+import { groupOfKeys as gok, planGroups as pg, kingdomOfName } from '../src/taxa';
+describe('plants', () => {
+  it('sorts plants into their kinds by class and phylum', () => {
+    expect(gok(220, 7707728, null, 'plants')).toBe('broadleaf'); // oak: Magnoliopsida
+    expect(gok(196, 7707728, null, 'plants')).toBe('monocots'); // grasses, orchids
+    expect(gok(194, 7707728, null, 'plants')).toBe('conifers');
+    expect(gok(null, 35, null, 'plants')).toBe('mosses');
+    expect(gok(999, 7707728, null, 'plants')).toBe('plantOther');
+    expect(kingdomOfName('Plantae')).toBe('plants');
+    expect(kingdomOfName('Animalia')).toBe('animals');
+  });
+  it('plans plant groups and leaves the biggest to subtraction', () => {
+    const counts = new Map([[220, 800], [196, 150], [35, 50]]);
+    const p = pg(1000, counts, true, ['broadleaf', 'monocots'], 'plants');
+    expect(p.rest).toBe('mosses');
+    expect(pg(1200, counts, true, [], 'plants').rest).toBe('plantOther'); // records outside every group
+  });
+});

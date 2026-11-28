@@ -507,12 +507,12 @@ body.drawer-open #hint { display: none; }
 #looked[aria-pressed='true'] { background: rgb(242 100 48 / 0.16); }
 
 @media (min-width: 760px) {
-  .corner { top: 132px; bottom: 16px; left: 16px; width: var(--rail); justify-content: space-between; pointer-events: none; }
+  .corner { top: 180px; bottom: 16px; left: 16px; width: var(--rail); justify-content: space-between; pointer-events: none; }
   .corner > * { pointer-events: auto; }
   .corner-buttons { order: -1; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--glass); backdrop-filter: blur(8px); width: 100%; }
   #legend { width: 100%; margin-top: auto; }
   #hint { bottom: 24px; }
-  .tour { left: calc(16px + var(--rail) + 12px); top: 132px; }
+  .tour { left: calc(16px + var(--rail) + 12px); top: 180px; }
   /* the credit: small, bottom-right; the map's own controls sit just above it */
   .powered { top: auto; bottom: 14px; right: 16px; padding: 3px 9px 3px 3px; font-size: 11px; background: rgb(12 24 17 / 0.6); }
   /* #map: MapLibre's own stylesheet loads after this one and would win at equal specificity */
@@ -705,3 +705,18 @@ body.panel-open .parks-legend { display: none; }
 .quiz-note { min-height: 1.5em; margin: 12px 0 8px; }
 .quiz-score { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 8px; }
 @media (max-width: 759px) { .quiz-grid { gap: 6px; } }
+
+/* ---------- animals or plants: one switch under the search ---------- */
+.kingdom { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: var(--glass); backdrop-filter: blur(8px); }
+.kingdom button { display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; border: 0; border-radius: 9px; background: none; color: #dfe8e1; font: 600 14px var(--sans); cursor: pointer; }
+.kingdom button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kingdom button[data-k='animals'] svg ellipse, .kingdom button[data-k='animals'] svg path { fill: currentColor; stroke: none; }
+.kingdom button:hover { background: rgb(255 255 255 / 0.07); }
+.kingdom button[aria-pressed='true'] { background: var(--foam); color: var(--ink); }
+.kingdom button[data-k='plants'][aria-pressed='true'] { background: #dff3d8; color: #1f4d2a; }
+.kingdom button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the quiz and the sea migrations are about animals */
+body[data-kingdom='plants'] #quiz-open, body[data-kingdom='plants'] #migrations-open { display: none; }
+/* the search results open over the menu below it */
+.topbar { z-index: 6; }
+#hits { z-index: 10; } /* over the animals / plants switch below the search box */

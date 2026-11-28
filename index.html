@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Life Atlas: what lives here?</title>
-  <meta name="description" content="Click anywhere on Earth to see the animals recorded there, with photos and plain names: mammals, birds, reptiles, frogs, fish, insects and more. Where each species lives, how high or deep, when it is seen, and where nobody has looked yet. Open data from GBIF and Wikidata.">
+  <meta name="description" content="Click anywhere on Earth to see the animals and plants recorded there, with photos and plain names: mammals, birds, fish, insects, trees, flowers, ferns and more. Where each species lives, how high or deep, when it is seen, and where nobody has looked yet. Open data from GBIF and Wikidata.">
   <meta name="theme-color" content="#14261c">
   <link rel="canonical" href="https://life.bristleconelab.org/">
   <meta property="og:title" content="Life Atlas">
-  <meta property="og:description" content="Click anywhere on Earth, see which animals live there, and where science has not looked yet.">
+  <meta property="og:description" content="Click anywhere on Earth, see which animals and plants live there, and where science has not looked yet.">
   <meta property="og:url" content="https://life.bristleconelab.org/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Life Atlas">
   <meta property="og:image" content="https://life.bristleconelab.org/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Life Atlas: click anywhere on Earth, see which animals live there.">
+  <meta property="og:image:alt" content="Life Atlas: click anywhere on Earth, see which animals and plants live there.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://life.bristleconelab.org/og-image.jpg">
   <script type="application/ld+json">
@@ -27,7 +27,7 @@
         "@id": "https://life.bristleconelab.org/#app",
         "name": "Life Atlas",
         "url": "https://life.bristleconelab.org/",
-        "description": "Click anywhere on Earth to see the animals recorded there, with photos and plain names, how complete the local list probably is, and where nobody has looked yet. Search any animal to see where it lives, how high or deep, and when it is seen. Open data from GBIF and Wikidata.",
+        "description": "Click anywhere on Earth to see the animals and plants recorded there, with photos and plain names, how complete the local list probably is, and where nobody has looked yet. Search any animal to see where it lives, how high or deep, and when it is seen. Open data from GBIF and Wikidata.",
         "applicationCategory": "EducationalApplication",
         "operatingSystem": "Any (web browser)",
         "browserRequirements": "Requires JavaScript and WebGL.",
@@ -69,27 +69,31 @@
   <noscript>
     <main class="noscript">
       <h1>Life Atlas: what lives here?</h1>
-      <p>An open atlas of animal life on a 3D globe. Click anywhere on Earth to see the animals people have recorded within
+      <p>An open atlas of animal and plant life on a 3D globe. Click anywhere on Earth to see the animals and plants people have recorded within
         about 150 km, with photos and everyday names, how complete that list probably is, and when someone last looked.
-        Search any animal to see where it has been recorded, how high or deep it lives and in which months it is seen.
+        Search any animal or plant to see where it has been recorded, how high or deep it lives and in which months it is seen.
         Built on open data from <a href="https://www.gbif.org">GBIF</a> and <a href="https://www.wikidata.org">Wikidata</a>.</p>
       <p>Without the globe: <a href="/animals/">well-known animals</a> and <a href="/places/">animals by country</a>.</p>
       <p>The globe needs JavaScript and WebGL. Code: <a href="https://github.com/bristleconelab/life-atlas">github.com/bristleconelab/life-atlas</a>.</p>
     </main>
   </noscript>
-  <div id="map" aria-label="Globe. Click anywhere to see which animals live there."></div>
+  <div id="map" aria-label="Globe. Click anywhere to see what lives there."></div>
 
   <header class="topbar">
     <h1 class="brand"><img src="/brand/life-atlas-logo-dark.svg" alt="Life Atlas" width="104" height="35"></h1>
     <div class="search" role="search">
-      <label for="search" class="visually-hidden" data-t>Find an animal or a place</label>
+      <label for="search" class="visually-hidden" data-t>Find an animal, a plant or a place</label>
       <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-      <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Animal or place"
+      <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Animal, plant or place"
         data-t-placeholder
         role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list">
       <ul id="hits" role="listbox" hidden></ul>
       <kbd class="search-key" aria-hidden="true">/</kbd>
       <p id="search-status" class="visually-hidden" aria-live="polite"></p>
+    </div>
+    <div class="kingdom" role="group" aria-label="Show" data-t-label>
+      <button data-k="animals" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="7.5" cy="9" rx="1.8" ry="2.4"/><ellipse cx="11" cy="6.5" rx="1.9" ry="2.5"/><ellipse cx="15" cy="7" rx="1.9" ry="2.5"/><ellipse cx="18" cy="10" rx="1.7" ry="2.2"/><path d="M8 17.5c0-3.4 2.5-5.5 4.6-5.5s4.4 2.1 4.4 5.5c0 2-2.2 2.4-4.5 1.6-2.3.8-4.5.4-4.5-1.6z"/></svg><span data-t>Animals</span></button>
+      <button data-k="plants" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9"/><path d="M12 14c-4 0-7-2.5-7.5-7 4.5 0 7.5 2.5 7.5 7z"/><path d="M12 12c.5-4.5 3.5-7 8-7 0 4.5-3.5 7-8 7z"/></svg><span data-t>Plants</span></button>
     </div>
   </header>
 
@@ -111,7 +115,7 @@
     <a class="powered" href="https://github.com/bristleconelab" target="_blank" rel="noopener"><img src="/brand/bristleconelab-mark-light-128.png" alt="" width="24" height="24"><span>by <b>bristlecone lab</b></span></a>
   </div>
 
-  <p id="hint" data-t>Click anywhere to see which animals live there</p>
+  <p id="hint" data-t>Click anywhere to see what lives there</p>
 
   <div id="draw-bar" class="draw-bar" hidden role="status">
     <p class="draw-note"></p>
@@ -129,7 +133,7 @@
         <button data-mode="age" aria-pressed="false" data-t>Last looked at</button>
       </div>
       <div class="legend-records">
-        <p class="legend-title" data-t>Animal records, GBIF</p>
+        <p class="legend-title" id="legend-title" data-t>Animal records, GBIF</p>
         <div class="ramp fauna" aria-hidden="true"></div>
         <div class="ramp-ticks" aria-hidden="true"><span data-t>few</span><span data-t>many</span></div>
       </div>
@@ -173,8 +177,8 @@
   <dialog id="saved" class="drawer" aria-labelledby="saved-title">
     <div class="mig-head">
       <button class="about-close" aria-label="Close" data-t-label>×</button>
-      <h2 id="saved-title" data-t>Saved animals</h2>
-      <p class="fine" data-t>Kept in this browser only. Save an animal from its page with ☆ Save.</p>
+      <h2 id="saved-title" data-t>Saved species</h2>
+      <p class="fine" data-t>Kept in this browser only. Save a species from its page with ☆ Save.</p>
     </div>
     <ul class="saved-list"></ul>
   </dialog>
@@ -183,7 +187,7 @@
     <button class="about-close" aria-label="Close" data-t-label>×</button>
     <div data-l="en">
     <h2 id="about-title">About this atlas</h2>
-    <p>Life Atlas shows which animals people have recorded on land, in rivers and lakes, in the sea and in the air. Click a spot to see the species found within a square about 150 km across, or switch the area to the district, province or country, draw your own, or pick a protected area; or search for an animal or a place to see where it has been seen, how high or deep it lives, and when.</p>
+    <p>Life Atlas shows which animals and plants people have recorded on land, in rivers and lakes, in the sea and in the air. The switch under the search box changes between animals and plants. Click a spot to see the species found within a square about 150 km across, or switch the area to the district, province or country, draw your own, or pick a protected area; or search for an animal or a place to see where it has been seen, how high or deep it lives, and when.</p>
     <p>A list here is a record of what was found, not a census. Most of the Earth has hardly been surveyed, and insects, spiders and worms far less than birds and mammals, so a short list usually means few people looked. Switch on <em>Where people have looked</em> to see the gaps, and where nobody has recorded an animal for ten years. GBIF coarsens the positions of species at risk from collectors and poachers; this atlas shows them as they are published.</p>
     <h3>Where the data comes from</h3>
     <ul class="sources">
@@ -201,7 +205,7 @@
     </div>
     <div data-l="uz" lang="uz">
     <h2>Atlas haqida</h2>
-    <p>Life Atlas odamlar quruqlikda, daryo va koʻllarda, dengizda va havoda qayd etgan hayvonlarni koʻrsatadi. Taxminan 150 km lik kvadratda topilgan turlarni koʻrish uchun biror joyni bosing (hududni tuman, viloyat yoki davlatga almashtirish, oʻzingiz chizish yoki qoʻriqxonani tanlash mumkin) yoki hayvon yoki joyni qidirib, u qayerda koʻrilgani, qanchalik balandda yoki chuqurda yashashi va qachon uchrashini biling.</p>
+    <p>Life Atlas odamlar quruqlikda, daryo va koʻllarda, dengizda va havoda qayd etgan hayvon va oʻsimliklarni koʻrsatadi. Qidiruv ostidagi tugma hayvonlar va oʻsimliklar orasida almashtiradi. Taxminan 150 km lik kvadratda topilgan turlarni koʻrish uchun biror joyni bosing (hududni tuman, viloyat yoki davlatga almashtirish, oʻzingiz chizish yoki qoʻriqxonani tanlash mumkin) yoki hayvon yoki joyni qidirib, u qayerda koʻrilgani, qanchalik balandda yoki chuqurda yashashi va qachon uchrashini biling.</p>
     <p>Bu yerdagi roʻyxat sanoq emas, topilgan narsalar yozuvi. Yerning katta qismi deyarli oʻrganilmagan, hasharotlar, oʻrgimchaklar va chuvalchanglar esa qush va sutemizuvchilardan ancha kam oʻrganilgan, shuning uchun qisqa roʻyxat odatda kam odam qaraganini bildiradi. Boʻshliqlarni va oʻn yildan beri hayvon qayd etilmagan joylarni koʻrish uchun <em>Odamlar qayerni oʻrgangan</em> qatlamini yoqing. GBIF ovchi va brakonyerlardan xavf ostidagi turlarning joylashuvini qoʻpollashtirib eʼlon qiladi; atlas ularni eʼlon qilinganidek koʻrsatadi.</p>
     <h3>Maʼlumotlar manbasi</h3>
     <ul class="sources">

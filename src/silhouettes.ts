@@ -1,4 +1,4 @@
-// Simple silhouettes for each kind of animal, shown when a species has no photo. Drawn for this atlas (64 x 64 viewBox,
+// Simple silhouettes for each kind of animal and plant, shown when a species has no photo. Drawn for this atlas (64 x 64 viewBox,
 // filled shapes; insects and spiders also stroked for their legs) so a photo-less tile still says "this is a bird".
 import type { GroupId } from './taxa';
 
@@ -17,10 +17,20 @@ const P: Record<GroupId, string> = {
   echinoderms: 'M32 5l6.5 17.5L57 23l-14.5 11.5L48 53 32 42.5 16 53l5.5-18.5L7 23l18.5-.5z',
   worms: 'M7 41c4.4-8.8 11-11 17.5-6.6s10.6 4.4 15-2.2 11-8.8 17.5-4.4c1.1.8.9 2.4-.3 2.7-4.4.8-6.6 3.3-8.8 6.6-5.5 7.7-13.2 8.8-19.8 4.4s-9.9-3.3-14.3 3.3c-.7 1.1-2.2 1.2-2.9.2-.4-1-.8-2.9-.1-4z',
   other: 'M22 56c-4-8-6-18-6-28 0-6 1-11 3-15 .5-1 2-1 2.3.1C23 17 26 19 32 19s9-2 10.7-5.9c.4-1.1 1.8-1.1 2.3-.1 2 4 3 9 3 15 0 10-2 20-6 28-.4.8-1.2 1.3-2 1.3H24c-.8 0-1.6-.5-2-1.3zm10-30a2.2 2.2 0 1 0 .1 0zm-6 9a2 2 0 1 0 .1 0zm12 2a2 2 0 1 0 .1 0zm-6 9a2 2 0 1 0 .1 0z',
+  // plants: a broad-leaved tree, grass blades, a conifer, a fern frond, a moss cushion with capsules, seaweed, a leaf
+  broadleaf: 'M32 7c11.6 0 21 8.2 21 18.6 0 7.4-4.6 13-11 15.8h-6.4V57h-7.2V41.4H22c-6.4-2.8-11-8.4-11-15.8C11 15.2 20.4 7 32 7z',
+  monocots: 'M32 57V22M32 57C27 45 19 37 10 33M32 57c5-12 13-20 22-24M32 57c-2-12-8-23-17-32M32 57c2-12 8-23 17-32M32 22c-4-5-4-11 0-15 4 4 4 10 0 15z',
+  conifers: 'M32 5l14 19h-7l11 14h-8l10 13H16l10-13h-8l11-14h-7zM28.5 51h7v8h-7z',
+  ferns: 'M32 58V8M32 15l-9-5M32 15l9-5M32 23l-13-6M32 23l13-6M32 31l-15-6M32 31l15-6M32 39l-14-5M32 39l14-5M32 47l-10-4M32 47l10-4',
+  mosses: 'M8 52c0-8 6-13 13-13 2-5 6-8 11-8 6 0 10 4 11.5 9.5C50 41 56 45 56 52zM22 39V24m0 0c-2-1-2-4 0-5 2 1 2 4 0 5zM34 31V15m0 0c-2-1-2-4 0-5 2 1 2 4 0 5zM45 40V27m0 0c-2-1-2-4 0-5 2 1 2 4 0 5z',
+  algae: 'M20 58c-5-8 5-14 0-22s5-14 0-22M32 58c5-8-5-14 0-22s-5-14 0-22M44 58c-5-8 5-14 0-22s5-14 0-22',
+  plantOther: 'M12 52C12 27 29 11 54 10c0 25-15 42-42 42zm4-4l22-22',
 };
 
+/** Shapes that are only lines: drawn with a stroke and no fill. */
+const LINES = new Set<GroupId>(['monocots', 'ferns', 'algae']);
 /** Shapes that are lines (legs): drawn with a stroke as well as a fill. */
-const STROKED = new Set<GroupId>(['crustaceans', 'insects', 'spiders']);
+const STROKED = new Set<GroupId>(['crustaceans', 'insects', 'spiders', 'mosses', 'plantOther']);
 const EVENODD = new Set<GroupId>(['amphibians', 'molluscs', 'other']);
 
 export function silhouette(group: GroupId, d = P[group]): SVGSVGElement {
@@ -32,7 +42,8 @@ export function silhouette(group: GroupId, d = P[group]): SVGSVGElement {
   const path = document.createElementNS(ns, 'path');
   path.setAttribute('d', d);
   if (EVENODD.has(group)) path.setAttribute('fill-rule', 'evenodd');
-  if (STROKED.has(group)) { path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '3'); path.setAttribute('stroke-linecap', 'round'); }
+  if (STROKED.has(group) || LINES.has(group)) { path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '3'); path.setAttribute('stroke-linecap', 'round'); }
+  if (LINES.has(group)) path.setAttribute('fill', 'none');
   svg.append(path);
   return svg;
 }

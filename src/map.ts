@@ -404,10 +404,18 @@ export class Globe {
     const YEAR = new Date().getUTCFullYear();
     // like the ranges (showRanges): half-size cells below RANGE_NEAR, so zoomed out the cells do not grow into blocks
     const parts = [['far', 32, { maxzoom: RANGE_NEAR }], ['near', 64, { minzoom: RANGE_NEAR }]] as const;
+    // the layer belongs to one kingdom: built again when the reader switches between animals and plants
+    if (this.lookedKey !== this.kingdomKey) {
+      for (const [part] of parts) for (const id of [`looked-all-${part}`, `looked-recent-${part}`]) {
+        if (this.map.getLayer(id)) this.map.removeLayer(id);
+        if (this.map.getSource(id)) this.map.removeSource(id);
+      }
+      this.lookedKey = this.kingdomKey;
+    }
     if (!this.map.getSource('looked-all-near')) {
       for (const [part, squareSize, zooms] of parts) {
-        this.map.addSource(`looked-all-${part}`, { type: 'raster', tiles: [gbifTiles({ taxonKey: 1 }, 'purpleYellow-noborder.poly', squareSize)], tileSize: 256, maxzoom: 10, attribution: 'Records: <a href="https://www.gbif.org">GBIF.org</a>' });
-        this.map.addSource(`looked-recent-${part}`, { type: 'raster', tiles: [gbifTiles({ taxonKey: 1, year: `${YEAR - 10},${YEAR}` }, 'green-noborder.poly', squareSize)], tileSize: 256, maxzoom: 10 });
+        this.map.addSource(`looked-all-${part}`, { type: 'raster', tiles: [gbifTiles({ taxonKey: this.kingdomKey }, 'purpleYellow-noborder.poly', squareSize)], tileSize: 256, maxzoom: 10, attribution: 'Records: <a href="https://www.gbif.org">GBIF.org</a>' });
+        this.map.addSource(`looked-recent-${part}`, { type: 'raster', tiles: [gbifTiles({ taxonKey: this.kingdomKey, year: `${YEAR - 10},${YEAR}` }, 'green-noborder.poly', squareSize)], tileSize: 256, maxzoom: 10 });
         this.map.addLayer({ id: `looked-all-${part}`, type: 'raster', source: `looked-all-${part}`, ...zooms, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.8 } }, 'borders');
         this.map.addLayer({ id: `looked-recent-${part}`, type: 'raster', source: `looked-recent-${part}`, ...zooms, layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.9 } }, 'borders');
       }
@@ -419,6 +427,10 @@ export class Globe {
       this.map.setPaintProperty(`looked-all-${part}`, 'raster-opacity', mode === 'age' ? 0.35 : 0.8);
     }
   }
+
+  /** GBIF key of the kingdom the record layer shows (1 animals, 6 plants). */
+  kingdomKey = 1;
+  private lookedKey = 1;
 
   async flyTo(lon: number, lat: number, zoom?: number) {
     await this.ready;

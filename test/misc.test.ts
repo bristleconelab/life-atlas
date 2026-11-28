@@ -148,3 +148,10 @@ describe('areas in the link', () => {
     expect(parseHash('#at=1,2&area=p:1,2;3').area).toBeUndefined();
   });
 });
+
+describe('the kingdom in the link', () => {
+  it('keeps plants and leaves animals out', () => {
+    expect(parseHash(formatHash({ kingdom: 'plants', at: { lat: 1, lon: 2 } })).kingdom).toBe('plants');
+    expect(formatHash({ at: { lat: 1, lon: 2 } })).not.toContain('k=');
+  });
+});
