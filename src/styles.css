@@ -686,3 +686,22 @@ body.panel-open .parks-legend { display: none; }
 .tour-spot { outline: 3px solid var(--accent) !important; outline-offset: 3px; border-radius: 10px; animation: tour-ring 1.6s ease-out 3; }
 @keyframes tour-ring { 0% { box-shadow: 0 0 0 0 rgb(242 100 48 / 0.55); } 100% { box-shadow: 0 0 0 14px rgb(242 100 48 / 0); } }
 @media (prefers-reduced-motion: reduce) { .tour-spot { animation: none; } }
+
+/* ---------- quiz: who has been recorded here? ---------- */
+#quiz.drawer { padding: 26px 24px 20px; height: auto; max-height: calc(100vh - 24px); }
+.quiz-body h2 { margin: 2px 32px 12px 0; font-size: 21px; line-height: 1.2; text-wrap: balance; }
+.quiz-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quiz-choice { all: unset; box-sizing: border-box; display: grid; gap: 2px; width: 100%; padding: 6px; border-radius: 12px; cursor: pointer; border: 2px solid transparent; }
+.quiz-choice:hover:not(:disabled) { background: #e7efe4; }
+.quiz-choice:focus-visible { outline: 3px solid var(--accent); }
+.quiz-choice .tile-photo { margin-bottom: 4px; aspect-ratio: 3 / 2; border-radius: 8px; overflow: hidden; background: #dfe8e3; }
+.quiz-choice .tile-photo img { width: 100%; height: 100%; object-fit: cover; }
+.quiz-choice .tile-name { font-weight: 600; line-height: 1.2; }
+.quiz-choice .latin { font-size: 13px; color: var(--muted); }
+.quiz-choice.right { border-color: #2f8f5e; background: #e3f2e8; }
+.quiz-choice.wrong { border-color: #c8102e; background: #fbe7ea; }
+.quiz-choice.other { opacity: 0.55; }
+.quiz-choice:disabled { cursor: default; }
+.quiz-note { min-height: 1.5em; margin: 12px 0 8px; }
+.quiz-score { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 8px; }
+@media (max-width: 759px) { .quiz-grid { gap: 6px; } }

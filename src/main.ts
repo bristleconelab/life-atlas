@@ -14,6 +14,7 @@ import { outerRings, ringsBox } from './geo';
 import { removeSaved, savedList } from './saved';
 import { languageName, LANGS, lang, setLang, t, tn } from './i18n';
 import { initTour } from './tour';
+import { initQuiz } from './quiz';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const base = import.meta.env.BASE_URL;
@@ -336,13 +337,20 @@ migrations.querySelector('.about-close')?.addEventListener('click', () => migrat
   dlg.querySelector('.about-close')?.addEventListener('click', () => dlg.close());
 }
 
+// Quiz: a drawer on the right, so the globe flies to each place beside it
+{
+  const dlg = $<HTMLDialogElement>('#quiz');
+  const quiz = initQuiz(dlg, { flyTo: (lon, lat, zoom) => globe.flyTo(lon, lat, zoom), showSquare: (b) => globe.showSquare(b), closePanel: () => { if (panel.isOpen) panel.close(); } });
+  $('#quiz-open').addEventListener('click', () => { hint.hidden = true; openDrawer(dlg); quiz.open(); });
+}
+
 // About
 const about = $<HTMLDialogElement>('#about');
 $('#about-open').addEventListener('click', () => openDrawer(about));
 about.querySelector('.about-close')?.addEventListener('click', () => about.close());
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !about.open && !migrations.open && !$<HTMLDialogElement>('#saved').open && panel.isOpen && document.activeElement !== $('#search')) panel.close();
+  if (e.key === 'Escape' && !about.open && !migrations.open && !$<HTMLDialogElement>('#saved').open && !$<HTMLDialogElement>('#quiz').open && panel.isOpen && document.activeElement !== $('#search')) panel.close();
   if (e.key === '/' && document.activeElement !== $('#search') && !(document.activeElement instanceof HTMLInputElement)) { e.preventDefault(); $('#search').focus(); }
 });
 
