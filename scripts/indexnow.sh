@@ -11,7 +11,7 @@
 # dist/sitemap.xml (after npm run build) lists the home page, the index pages and every species and country page.
 set -euo pipefail
 KEY=9e54b9bbd0582b2413b4f6d48cc4a911
-HOST=fauna.bristleconelab.org
+HOST=life.bristleconelab.org
 cd "$(dirname "$0")/.."
 
 if [ "${1:-}" = "--since" ]; then

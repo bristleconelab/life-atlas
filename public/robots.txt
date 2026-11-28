@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://fauna.bristleconelab.org/sitemap.xml
+Sitemap: https://life.bristleconelab.org/sitemap.xml

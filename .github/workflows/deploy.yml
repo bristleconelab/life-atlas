@@ -28,7 +28,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      # https://fauna.bristleconelab.org is served by Cloudflare Pages (project fauna-atlas).
+      # https://life.bristleconelab.org is served by Cloudflare Pages (project fauna-atlas).
       # Uses the bristleconelab organisation secret CLOUDFLARE_API_TOKEN (Account > Cloudflare Pages > Edit).
       - name: Cloudflare token present?
         if: github.event_name != 'pull_request'

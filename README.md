@@ -1,13 +1,13 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="public/brand/fauna-atlas-logo-dark.svg">
-  <img src="public/brand/fauna-atlas-logo-light.svg" alt="Fauna Atlas" height="72">
+  <source media="(prefers-color-scheme: dark)" srcset="public/brand/life-atlas-logo-dark.svg">
+  <img src="public/brand/life-atlas-logo-light.svg" alt="Life Atlas" height="72">
 </picture>
 
 **Click anywhere on Earth and see which animals live there, and where nobody has looked yet.**
 
-[**fauna.bristleconelab.org**](https://fauna.bristleconelab.org)
+[**life.bristleconelab.org**](https://life.bristleconelab.org)
 
 <a href="https://github.com/bristleconelab"><picture><source media="(prefers-color-scheme: dark)" srcset="public/brand/bristleconelab-mark-light-128.png"><img src="public/brand/bristleconelab-mark-dark-128.png" alt="" width="24" height="24" align="absmiddle"></picture></a>&nbsp; powered by [**bristlecone lab**](https://github.com/bristleconelab)
 
@@ -31,14 +31,14 @@ An open atlas of animal life on a 3D globe, built on [GBIF](https://www.gbif.org
 - **Compare, save and share.** Two species side by side with the ground they share, a CSV of any list, animals saved
   in your browser and a link for every place, area and species. English and Uzbek; another language is one file of
   translations (`src/locales/`).
-- **A page for each of 2,998 animals and 250 countries and territories.** [The best-known animals](https://fauna.bristleconelab.org/animals/)
-  (photo, summary, Red List, a map of records, the countries they are recorded in) and [animals by country](https://fauna.bristleconelab.org/places/),
+- **A page for each of 2,998 animals and 250 countries and territories.** [The best-known animals](https://life.bristleconelab.org/animals/)
+  (photo, summary, Red List, a map of records, the countries they are recorded in) and [animals by country](https://life.bristleconelab.org/places/),
   plain pages that search engines read, each opening into the globe.
 
 | Any animal: where it has been recorded | A protected area: Serengeti National Park |
 |---|---|
 | ![Atlantic puffin: records across the North Atlantic, photos, Red List status and summary](docs/img/species-page.jpg) | ![Serengeti National Park outlined: 1,581 species recorded inside it](docs/img/serengeti-park.jpg) |
-| **[Real journeys of tagged animals](https://fauna.bristleconelab.org/#sp=5229230)** | **[Animals by country](https://fauna.bristleconelab.org/places/kenya/)** |
+| **[Real journeys of tagged animals](https://life.bristleconelab.org/#sp=5229230)** | **[Animals by country](https://life.bristleconelab.org/places/kenya/)** |
 | ![Nine tagged Arctic terns, each flying about 100,000 km between Greenland and Antarctica](docs/img/tern-journeys.jpg) | ![Kenya: mammals recorded there, with photos and record counts](docs/img/country-page-v2.jpg) |
 
 ## Data

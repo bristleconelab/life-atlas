@@ -247,7 +247,7 @@ export default {
   'Language': 'Til',
   '{0} places': '{0} ta joy',
   '{0} place': '{0} ta joy',
-  'Fauna Atlas: which animals live here?': 'Fauna Atlas: bu yerda qaysi hayvonlar yashaydi?',
+  'Life Atlas: what lives here?': 'Life Atlas: bu yerda nimalar yashaydi?',
   'January': 'Yanvar',
   'February': 'Fevral',
   'March': 'Mart',

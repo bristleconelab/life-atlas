@@ -77,7 +77,7 @@ describe('static pages: output', () => {
   const html = speciesPage(lion, m);
   it('a species page has its name, canonical URL, escaped data, links to countries and the globe', () => {
     expect(html).toContain('<h1>Lion</h1>');
-    expect(html).toContain('<link rel="canonical" href="https://fauna.bristleconelab.org/animals/lion/">');
+    expect(html).toContain('<link rel="canonical" href="https://life.bristleconelab.org/animals/lion/">');
     expect(html).toContain('href="/places/kenya/"');
     expect(html).toContain('href="/#sp=1"');
     expect(html).toContain('Vulnerable');
@@ -96,9 +96,9 @@ describe('static pages: output', () => {
   it('the sitemap lists the home page, both indexes and every page once', () => {
     const xml = sitemap(m, '2026-11-26');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((x) => x[1]);
-    expect(locs).toContain('https://fauna.bristleconelab.org/');
-    expect(locs).toContain('https://fauna.bristleconelab.org/animals/lion/');
-    expect(locs).toContain('https://fauna.bristleconelab.org/places/germany/');
+    expect(locs).toContain('https://life.bristleconelab.org/');
+    expect(locs).toContain('https://life.bristleconelab.org/animals/lion/');
+    expect(locs).toContain('https://life.bristleconelab.org/places/germany/');
     expect(new Set(locs).size).toBe(locs.length);
     expect(locs.length).toBe(3 + m.species.length + m.places.length);
   });

@@ -21,7 +21,7 @@ const base = import.meta.env.BASE_URL;
 // Static text in index.html is English; elements marked data-t (text), data-t-placeholder and data-t-label
 // (aria-label) are translated from the catalog. The About text is one block per language (data-l), English as fallback.
 document.documentElement.lang = lang;
-document.title = t('Fauna Atlas: which animals live here?');
+document.title = t('Life Atlas: what lives here?');
 document.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => { el.textContent = t(el.textContent!.trim()); });
 document.querySelectorAll<HTMLInputElement>('[data-t-placeholder]').forEach((el) => { el.dataset.placeholder = el.placeholder; el.placeholder = t(el.placeholder); });
 document.querySelectorAll<HTMLElement>('[data-t-label]').forEach((el) => el.setAttribute('aria-label', t(el.getAttribute('aria-label')!)));

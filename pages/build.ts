@@ -13,7 +13,7 @@ const WILD_QS = WILD_BASIS.map((b) => `basisOfRecord=${b}`).join('&');
 /** Changes whenever pages.css does: the stylesheet URL busts browser and CDN caches. */
 const CSS_VERSION = createHash('sha256').update(readFileSync(new URL('./pages.css', import.meta.url))).digest('hex').slice(0, 10);
 
-export const SITE = 'https://fauna.bristleconelab.org';
+export const SITE = 'https://life.bristleconelab.org';
 
 // ---------- input ----------
 export interface SpeciesRow {
@@ -201,11 +201,11 @@ function layout(o: { title: string; description: string; path: string; image?: s
 <link rel="canonical" href="${esc(url)}">
 <meta name="theme-color" content="#14261c">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Fauna Atlas">
+<meta property="og:site_name" content="Life Atlas">
 <meta property="og:title" content="${esc(o.title)}">
 <meta property="og:description" content="${esc(o.description)}">
 <meta property="og:url" content="${esc(url)}">
-<meta property="og:image" content="${esc(o.image ?? SITE + '/og-image.png')}">
+<meta property="og:image" content="${esc(o.image ?? SITE + '/og-image.jpg')}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -216,8 +216,8 @@ function layout(o: { title: string; description: string; path: string; image?: s
 <body>
 <div class="shell">
 <aside class="rail">
-<a class="brand" href="/"><img src="/brand/fauna-atlas-logo-dark.svg" alt="Fauna Atlas" width="126" height="35"></a>
-<nav class="rail-nav" aria-label="Fauna Atlas">
+<a class="brand" href="/"><img src="/brand/life-atlas-logo-dark.svg" alt="Life Atlas" width="104" height="35"></a>
+<nav class="rail-nav" aria-label="Life Atlas">
 ${navLink('/', 'Open the globe', ICON.globe, false)}
 ${navLink('/animals/', 'Animals', ICON.paw, o.crumbs[1]?.[1] === '/animals/')}
 ${navLink('/places/', 'Countries', ICON.flag, o.crumbs[1]?.[1] === '/places/')}
@@ -229,7 +229,7 @@ ${navLink('/places/', 'Countries', ICON.flag, o.crumbs[1]?.[1] === '/places/')}
 <nav class="crumbs" aria-label="Breadcrumb">${o.crumbs.map(([name, path], i) => (i === o.crumbs.length - 1 ? `<span aria-current="page">${esc(name)}</span>` : `<a href="${esc(path)}">${esc(name)}</a>`)).join(' <span aria-hidden="true">›</span> ')}</nav>
 ${o.body}
 </main>
-<footer><p>Fauna Atlas is an open atlas of animal life built on <a href="https://www.gbif.org">GBIF</a> and <a href="https://www.wikidata.org">Wikidata</a>. Records show where people found an animal, not a census. Code: <a href="https://github.com/bristleconelab/fauna-atlas">github.com/bristleconelab/fauna-atlas</a> (MIT). Part of <a href="https://github.com/bristleconelab">bristlecone lab</a>.</p></footer>
+<footer><p>Life Atlas is an open atlas of animal life built on <a href="https://www.gbif.org">GBIF</a> and <a href="https://www.wikidata.org">Wikidata</a>. Records show where people found an animal, not a census. Code: <a href="https://github.com/bristleconelab/life-atlas">github.com/bristleconelab/life-atlas</a> (MIT). Part of <a href="https://github.com/bristleconelab">bristlecone lab</a>.</p></footer>
 </div>
 </div>
 </body>
@@ -269,7 +269,7 @@ export function speciesPage(sp: Species, m: Model): string {
   const ld = [
     {
       '@type': 'WebPage', '@id': `${SITE}/animals/${sp.slug}/`, url: `${SITE}/animals/${sp.slug}/`, name: `${sp.name} (${sp.sci})`,
-      description, isPartOf: { '@type': 'WebSite', name: 'Fauna Atlas', url: `${SITE}/` },
+      description, isPartOf: { '@type': 'WebSite', name: 'Life Atlas', url: `${SITE}/` },
       about: {
         '@type': 'Taxon', name: sp.sci, alternateName: [sp.name, sp.labelUz].filter((x) => x && x !== sp.sci), taxonRank: 'species',
         parentTaxon: sp.family ? { '@type': 'Taxon', name: sp.family, taxonRank: 'family' } : undefined,
@@ -301,9 +301,9 @@ ${top.length ? `<h3>Most records come from</h3><ol class="countries">${top.map((
 ${kin.length ? `<section><h2>Related animals</h2><ul class="cards">${kin.map((o) => card(o)).join('')}</ul></section>` : ''}
 </article>`;
   return layout({
-    title: `${sp.name}${sp.name !== sp.sci ? ` (${sp.sci})` : ''}: where it lives, map and facts | Fauna Atlas`, description,
+    title: `${sp.name}${sp.name !== sp.sci ? ` (${sp.sci})` : ''}: where it lives, map and facts | Life Atlas`, description,
     path: `/animals/${sp.slug}/`, image: hero, ld, body,
-    crumbs: [['Fauna Atlas', '/'], ['Animals', '/animals/'], [LABEL[sp.group], `/animals/#${sp.group}`], [sp.name, `/animals/${sp.slug}/`]],
+    crumbs: [['Life Atlas', '/'], ['Animals', '/animals/'], [LABEL[sp.group], `/animals/#${sp.group}`], [sp.name, `/animals/${sp.slug}/`]],
   });
 }
 
@@ -318,7 +318,7 @@ export function placePage(p: Place): string {
   const at = p.lat != null && p.lon != null ? `/#at=${p.lat.toFixed(2)},${p.lon.toFixed(2)}` : '/';
   const ld = [{
     '@type': 'WebPage', '@id': `${SITE}/places/${p.slug}/`, url: `${SITE}/places/${p.slug}/`, name: `Animals of ${p.name}`, description,
-    isPartOf: { '@type': 'WebSite', name: 'Fauna Atlas', url: `${SITE}/` },
+    isPartOf: { '@type': 'WebSite', name: 'Life Atlas', url: `${SITE}/` },
     about: { '@type': 'Country', name: p.name, identifier: p.iso, sameAs: p.wikidata ? `https://www.wikidata.org/wiki/${p.wikidata}` : undefined },
   }];
   const sections = GROUPS.filter((g) => byGroup.get(g.id)?.length).map((g) => {
@@ -340,8 +340,8 @@ ${sections}
 <p class="fine">A species is listed when ${esc(p.name)} has at least 10 sightings of it in the wild (and at least 0.1 % of all its sightings, or 50), so strays, escapes and zoo animals do not count; farm animals are left out. For every animal ever recorded in a spot, open the globe and click it.</p>
 </article>`;
   return layout({
-    title: `Animals of ${p.name}: species, photos and maps | Fauna Atlas`, description, path: `/places/${p.slug}/`, ld, body,
-    crumbs: [['Fauna Atlas', '/'], ['Countries', '/places/'], [p.name, `/places/${p.slug}/`]],
+    title: `Animals of ${p.name}: species, photos and maps | Life Atlas`, description, path: `/places/${p.slug}/`, ld, body,
+    crumbs: [['Life Atlas', '/'], ['Countries', '/places/'], [p.name, `/places/${p.slug}/`]],
   });
 }
 
@@ -365,10 +365,10 @@ ${FILTER('Filter: lion, owl, Panthera…', true)}
 <p class="jump">${GROUPS.filter((g) => m.species.some((s) => s.group === g.id)).map((g) => `<a href="#${g.id}">${esc(g.label)}</a>`).join(' · ')}</p>
 ${sections}`;
   return layout({
-    title: 'Animals: where the best-known species live | Fauna Atlas',
+    title: 'Animals: where the best-known species live | Life Atlas',
     description: `Where ${fmt(m.species.length)} well-known animals live, from lions to puffins: maps of their records, photos, Red List status and the countries they are recorded in.`,
     path: '/animals/', ld: [{ '@type': 'CollectionPage', url: `${SITE}/animals/`, name: 'Animals' }], body,
-    crumbs: [['Fauna Atlas', '/'], ['Animals', '/animals/']],
+    crumbs: [['Life Atlas', '/'], ['Animals', '/animals/']],
   });
 }
 
@@ -378,10 +378,10 @@ export function placesIndex(m: Model): string {
 ${FILTER('Filter: Kenya, Brazil…', false)}
 <ul class="names">${list.map((p) => `<li><a href="/places/${p.slug}/">${esc(p.name)}</a> <span>${fmt(p.records)}</span></li>`).join('')}</ul>`;
   return layout({
-    title: 'Animals by country: which animals live where | Fauna Atlas',
+    title: 'Animals by country: which animals live where | Life Atlas',
     description: `Animals recorded in each of ${list.length} countries and territories: well-known species with photos, threatened animals, and records by kind of animal.`,
     path: '/places/', ld: [{ '@type': 'CollectionPage', url: `${SITE}/places/`, name: 'Animals by country' }], body,
-    crumbs: [['Fauna Atlas', '/'], ['Countries', '/places/']],
+    crumbs: [['Life Atlas', '/'], ['Countries', '/places/']],
   });
 }
 

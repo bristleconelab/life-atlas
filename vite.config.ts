@@ -16,7 +16,7 @@ function staticPages(): Plugin {
   };
 }
 
-// Served from the site root (https://fauna.bristleconelab.org). Set BASE=/some/path/ to host under a sub-path.
+// Served from the site root (https://life.bristleconelab.org). Set BASE=/some/path/ to host under a sub-path.
 export default defineConfig({
   base: process.env.BASE ?? '/',
   plugins: [staticPages()],

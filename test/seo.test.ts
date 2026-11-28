@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
-const SITE = 'https://fauna.bristleconelab.org/';
+const SITE = 'https://life.bristleconelab.org/';
 const html = readFileSync('index.html', 'utf8');
 const meta = (attr: string, name: string) => new RegExp(`<meta ${attr}="${name}" content="([^"]+)"`).exec(html)?.[1];
 
@@ -25,7 +25,7 @@ describe('search engines and link previews', () => {
     const manifest = JSON.parse(readFileSync('public/site.webmanifest', 'utf8')) as { icons: { src: string }[] };
     for (const i of manifest.icons) expect(existsSync(`public${i.src}`), i.src).toBe(true);
     for (const m of html.matchAll(/(?:src|href)="\/(brand\/[^"]+)"/g)) expect(existsSync(`public/${m[1]}`), m[1]).toBe(true);
-    for (const m of html.matchAll(/"(?:logo|image)": "https:\/\/fauna\.bristleconelab\.org\/([^"]+)"/g)) expect(existsSync(`public/${m[1]}`), m[1]).toBe(true);
+    for (const m of html.matchAll(/"(?:logo|image)": "https:\/\/life\.bristleconelab\.org\/([^"]+)"/g)) expect(existsSync(`public/${m[1]}`), m[1]).toBe(true);
   });
 
   it('carries valid JSON-LD for the app', () => {
@@ -34,7 +34,7 @@ describe('search engines and link previews', () => {
     const app = graph.find((n) => n['@type'] === 'WebApplication')!;
     expect(app.url).toBe(SITE);
     expect(app.image).toBe(meta('property', 'og:image'));
-    expect(app.codeRepository).toBe('https://github.com/bristleconelab/fauna-atlas');
+    expect(app.codeRepository).toBe('https://github.com/bristleconelab/life-atlas');
   });
 
   it('serves robots.txt pointing at a sitemap of the home page, and a real 404', () => {
@@ -46,7 +46,7 @@ describe('search engines and link previews', () => {
   it('has the IndexNow key file the script sends', () => {
     const key = /^KEY=([0-9a-f]{32})$/m.exec(readFileSync('scripts/indexnow.sh', 'utf8'))![1];
     expect(readFileSync(`public/${key}.txt`, 'utf8').trim()).toBe(key);
-    expect(readFileSync('scripts/indexnow.sh', 'utf8')).toMatch(/^HOST=fauna\.bristleconelab\.org$/m);
+    expect(readFileSync('scripts/indexnow.sh', 'utf8')).toMatch(/^HOST=life\.bristleconelab\.org$/m);
   });
 });
 
@@ -58,6 +58,6 @@ describe('README', () => {
     expect(new Set(used)).toEqual(new Set(readdirSync('docs/img')));
   });
   it('links the live site', () => {
-    expect(readme).toContain('](https://fauna.bristleconelab.org)');
+    expect(readme).toContain('](https://life.bristleconelab.org)');
   });
 });

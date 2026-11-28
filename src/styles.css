@@ -1,4 +1,4 @@
-/* Fauna Atlas. Forked from Ocean Life Atlas; the Fauna tokens (forest and ochre) override the base ones further down. */
+/* Life Atlas. Forked from Ocean Life Atlas; the Fauna tokens (forest and ochre) override the base ones further down. */
 :root {
   --abyss: #0b2233;
   --deep: #12384a;
@@ -346,7 +346,7 @@ body.panel-open .lang-switch { right: 472px; }
 /* five corner buttons now reach the middle of the screen: the hint sits above them */
 #hint { bottom: 84px; }
 
-/* ---------- Fauna Atlas: forest and ochre instead of abyss and plankton ---------- */
+/* ---------- Life Atlas: forest and ochre instead of abyss and plankton ---------- */
 :root {
   --abyss: #14261c;
   --deep: #22402f;
