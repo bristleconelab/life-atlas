@@ -1,0 +1,4 @@
+# Cloudflare Pages headers. Files under /assets/ carry a content hash in their name, so a new build gives them a new
+# name: they can be cached for a year without a check (MapLibre then stays in the browser across site deploys).
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
