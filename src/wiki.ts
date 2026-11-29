@@ -44,6 +44,21 @@ export function articleTitle(url: string): string | null {
   try { return decodeURIComponent(m[1]); } catch { return null; }
 }
 
+function levenshtein(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+/** An "Uzbek" Wikidata label that is the Latin name, spelt out or barely changed ("Viburnum opulus", "Cucurbita
+ *  maksima"): 155 of the 378 plant labels and 11 of the 471 animal ones (2026-11-29). Not a name a reader knows. */
+export function latinLike(label: string, sci: string): boolean {
+  const a = label.toLowerCase().replace(/×/g, ' ').split(/\s+/).filter(Boolean).join(' '), b = sci.toLowerCase();
+  return 1 - levenshtein(a, b) / Math.max(a.length, b.length) >= 0.65;
+}
 /** A readable name: the label in the reader's language, then their common name, then the English label (usually
  *  matches Wikipedia: "long-finned pilot whale"), then an English common name; never the scientific name itself
  *  (Wikidata often labels taxa with it). */
@@ -58,7 +73,7 @@ export function pickName(b: Record<string, { value: string } | undefined>, scien
   for (const v0 of order.map((x) => x?.value)) {
     const v = v0?.trim();
     // skip catalogue entries that are not names ("Species code: Hs", seen on Halophila stipulacea)
-    if (v && v.toLowerCase() !== sci && !/:|\bcode\b/i.test(v)) return v.charAt(0).toUpperCase() + v.slice(1);
+    if (v && v.toLowerCase() !== sci && !(sci && latinLike(v, sci)) && !/:|\bcode\b/i.test(v)) return v.charAt(0).toUpperCase() + v.slice(1);
   }
   return undefined;
 }

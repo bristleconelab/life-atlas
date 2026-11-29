@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assignSlugs, esc, jsonLd, model, placePage, recordedIn, recordsByGroup, setSources, sitemap, slugify, speciesName, speciesPage,
+  assignSlugs, withUzNames, latinLike, esc, jsonLd, model, placePage, recordedIn, recordsByGroup, setSources, sitemap, slugify, speciesName, speciesPage,
   type PlaceRow, type SpeciesRow,
 } from '../pages/build';
 
@@ -66,6 +66,15 @@ describe('static pages: helpers', () => {
     setSources({ 7: { AQ: [16, 1, 1, 'tags'] } });
     expect(recordedIn(ws, 'AQ')).toBe(16);
     setSources({});
+  });
+  it('fills Uzbek names Wikidata lacks, never over a Wikidata name', () => {
+    const rows = [{ sci: 'Citrullus lanatus', labelUz: null }, { sci: 'Zea mays', labelUz: 'Makkajoʻxori' }, { sci: 'Abies alba', labelUz: null }];
+    expect(withUzNames(rows, { 'Citrullus lanatus': 'Tarvuz', 'Zea mays': 'Boshqa' }).map((r) => r.labelUz)).toEqual(['Tarvuz', 'Makkajoʻxori', null]);
+    // a Latin name passed off as Uzbek is dropped, and the file's name takes its place
+    const latin = [{ sci: 'Cucurbita maxima', labelUz: 'Cucurbita maksima' }, { sci: 'Viburnum opulus', labelUz: 'Viburnum opulus' }, { sci: 'Rosa alba', labelUz: 'Rosa × alba' }];
+    expect(withUzNames(latin, { 'Cucurbita maxima': 'Yirik mevali qovoq' }).map((r) => r.labelUz)).toEqual(['Yirik mevali qovoq', null, null]);
+    expect(latinLike('Olovli salamandra', 'Salamandra salamandra')).toBe(false);
+    expect(latinLike('Darlingtoniya', 'Darlingtonia californica')).toBe(false);
   });
   it('sums a country\'s class, order and phylum counts into kinds of animal', () => {
     expect(recordsByGroup(place({}))).toEqual([{ id: 'birds', records: 800000 }, { id: 'other', records: 148000 }, { id: 'mammals', records: 50000 }, { id: 'molluscs', records: 2000 }]);

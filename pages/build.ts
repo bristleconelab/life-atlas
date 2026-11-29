@@ -7,7 +7,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ALL_GROUPS, GROUPS, groupKeys, groupOfKeys, PLANT_GROUPS, WILD_BASIS, type GroupId, type Kingdom } from '../src/taxa.ts';
-import { commonsThumbs } from '../src/wiki.ts';
+import { commonsThumbs, latinLike } from '../src/wiki.ts';
+export { latinLike };
 import { createHash } from 'node:crypto';
 
 const WILD_QS = WILD_BASIS.map((b) => `basisOfRecord=${b}`).join('&');
@@ -54,9 +55,9 @@ export function slugify(s: string): string {
  *  Wikipedia summary uses, else the first; else the scientific name. */
 /** Names that follow GBIF's taxon, where Wikidata's label names only part of it. GBIF's Felis silvestris includes the
  *  African wildcat (F. s. lybica): its 60 Kenyan records are real wildcats, not "European wildcats". */
-export const NAME_FIX: Record<string, string> = { 'Felis silvestris': 'Wildcat' };
-/** Old page addresses of renamed animals, redirected (Cloudflare Pages _redirects) so links and search results hold. */
-export const RENAMED: Record<string, string> = { 'european-wildcat': 'wildcat' };
+export const NAME_FIX: Record<string, string> = { 'Felis silvestris': 'Wildcat', 'Cucurbita maxima': 'Winter squash' }; // Wikidata: "Pumkin"
+/** Old page addresses of renamed species, redirected (Cloudflare Pages _redirects) so links and search results hold. */
+export const RENAMED: Record<string, string> = { '/animals/european-wildcat/': '/animals/wildcat/', '/plants/pumkin/': '/plants/winter-squash/' };
 /** Country records shown false on inspection, left off the country lists. Whale shark in Antarctica: all 16 records are
  *  satellite-tag positions at 62-64° S in the Weddell Sea from one dataset (Ningaloo Outlook Whale Shark tracking,
  *  12495db0-7564-4a7c-bce2-2501efe4fc21), checked 2026-11-27; whale sharks live in warm seas. */
@@ -124,6 +125,15 @@ export function setSources(f: SourcesFile | Sources) {
 export function singleTagSource(key: number | undefined, iso: string): boolean {
   const s = key != null ? SOURCES[String(key)]?.[iso] : undefined;
   return !!s && s[1] === 1 && s[2] >= 0.99 && s[3] in TRACKING;
+}
+/** Uzbek names: Wikidata's unless it is the Latin name, else data/names/uz.json (checked by hand; Wikidata had a real
+ *  one for 7 % of the plants). */
+export function withUzNames<T extends { sci: string; labelUz: string | null }>(rows: T[], names: Record<string, string>): T[] {
+  return rows.map((r) => {
+    const real = r.labelUz && !latinLike(r.labelUz, r.sci) ? r.labelUz : null;
+    const uz = real ?? names[r.sci] ?? null;
+    return uz === r.labelUz ? r : { ...r, labelUz: uz };
+  });
 }
 export function recordedIn(r: Pick<SpeciesRow, 'countries' | 'seen' | 'sci'> & { key?: number }, iso: string): number {
   if (DOMESTIC.has(r.sci) || NOT_IN[r.sci]?.includes(iso) || singleTagSource(r.key, iso)) return 0;
@@ -471,7 +481,9 @@ export function writePages(root: string, out: string): number {
   setSources(existsSync(src) ? JSON.parse(readFileSync(src, 'utf8')) as SourcesFile : {});
   const pf = join(root, 'data/pages/plants.json');
   const PL = existsSync(pf) ? JSON.parse(readFileSync(pf, 'utf8')) as { rows: SpeciesRow[] } : { rows: [] };
-  const m = model(S.rows, P.rows, PL.rows);
+  const nf = join(root, 'data/names/uz.json');
+  const uz = existsSync(nf) ? JSON.parse(readFileSync(nf, 'utf8')) as Record<string, string> : {};
+  const m = model(withUzNames(S.rows, uz), P.rows, withUzNames(PL.rows, uz));
   OWN_PHOTOS = new Set([...m.species, ...m.plants].filter((x) => existsSync(join(root, 'public/data/photos', `${x.key}.webp`))).map((x) => x.key));
   const put = (path: string, text: string) => { const f = join(out, path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text); };
   for (const s of [...m.species, ...m.plants]) put(`${s.path.slice(1)}index.html`, speciesPage(s, m));
@@ -481,7 +493,7 @@ export function writePages(root: string, out: string): number {
   put('places/index.html', placesIndex(m));
   put('sitemap.xml', sitemap(m, S.fetched));
   put('data/known.json', knownIndex(m, (key) => existsSync(join(root, 'public/data/photos', `${key}.webp`))));
-  put('_redirects', Object.entries(RENAMED).map(([from, to]) => `/animals/${from}/ /animals/${to}/ 301`).join('\n') + '\n');
+  put('_redirects', Object.entries(RENAMED).map(([from, to]) => `${from} ${to} 301`).join('\n') + '\n');
   put('data/places.json', JSON.stringify(Object.fromEntries(m.places.map((p) => [p.iso, p.slug]))));
   mkdirSync(join(out, 'static'), { recursive: true });
   copyFileSync(join(root, 'pages/pages.css'), join(out, 'static/pages.css'));
