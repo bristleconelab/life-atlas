@@ -109,15 +109,21 @@ export const SEEN_MIN = 10, SEEN_SHARE = 0.001, SEEN_MANY = 50;
  *  (a water buffalo or a llama is not an animal "of" the country it is kept in). */
 export const DOMESTIC = new Set(['Bubalus bubalis', 'Cavia porcellus', 'Bombyx mori', 'Lama glama', 'Vicugna pacos', 'Camelus dromedarius', 'Gallus gallus', 'Equus africanus']);
 /** Who sent a species' few records in a country (scripts/check_country_sources.py): GBIF key -> ISO2 -> [sightings,
- *  datasets (3 = 3 or more), machine-observation share, first dataset]. Empty when the file is missing. */
+ *  datasets (3 = 3 or more), machine-observation share, first dataset], and the tracking studies among those datasets
+ *  (dataset key -> title). Empty when the file is missing. */
 export type Sources = Record<string, Record<string, [number, number, number, string]>>;
-let SOURCES: Sources = {};
-export function setSources(s: Sources) { SOURCES = s; }
-/** One dataset sent every record and all are tag or sensor positions: a position error is the likely story (the
- *  whale shark "in Antarctica"), not a resident. One survey's human sightings stay (an island endemic may have no more). */
+export interface SourcesFile { pairs: Sources; tracking: Record<string, string> }
+let SOURCES: Sources = {}, TRACKING: Record<string, string> = {};
+export function setSources(f: SourcesFile | Sources) {
+  const file = 'pairs' in f ? f as SourcesFile : { pairs: f as Sources, tracking: {} };
+  SOURCES = file.pairs; TRACKING = file.tracking ?? {};
+}
+/** One tracking study sent every record and all are tag positions: the fixes of a few tagged animals, or a position
+ *  error (the whale shark "in Antarctica"), not a resident. Camera traps, eDNA and one survey's sightings stay: WCS
+ *  Cambodia camera traps are the leopard's Cambodian records, one survey may be an island endemic's only record. */
 export function singleTagSource(key: number | undefined, iso: string): boolean {
   const s = key != null ? SOURCES[String(key)]?.[iso] : undefined;
-  return !!s && s[1] === 1 && s[2] >= 0.99;
+  return !!s && s[1] === 1 && s[2] >= 0.99 && s[3] in TRACKING;
 }
 export function recordedIn(r: Pick<SpeciesRow, 'countries' | 'seen' | 'sci'> & { key?: number }, iso: string): number {
   if (DOMESTIC.has(r.sci) || NOT_IN[r.sci]?.includes(iso) || singleTagSource(r.key, iso)) return 0;
@@ -462,7 +468,7 @@ export function writePages(root: string, out: string): number {
   const S = JSON.parse(readFileSync(sp, 'utf8')) as { fetched: string; rows: SpeciesRow[] };
   const P = JSON.parse(readFileSync(pl, 'utf8')) as { fetched: string; rows: PlaceRow[] };
   const src = join(root, 'data/pages/country_sources.json');
-  setSources(existsSync(src) ? JSON.parse(readFileSync(src, 'utf8')) as Sources : {});
+  setSources(existsSync(src) ? JSON.parse(readFileSync(src, 'utf8')) as SourcesFile : {});
   const pf = join(root, 'data/pages/plants.json');
   const PL = existsSync(pf) ? JSON.parse(readFileSync(pf, 'utf8')) as { rows: SpeciesRow[] } : { rows: [] };
   const m = model(S.rows, P.rows, PL.rows);

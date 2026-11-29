@@ -55,10 +55,16 @@ describe('static pages: helpers', () => {
     // a little-watched country keeps its common animals: 30 of 9,000 sightings is 0.33 %
     expect(recordedIn(sp({ seen: 9000, countries: [['UZ', 30]] }), 'UZ')).toBe(30);
     expect(recordedIn(sp({ sci: 'Lama glama', seen: 9000, countries: [['PE', 3000]] }), 'PE')).toBe(0); // kept, not native
-    // one tracking dataset, all tag positions: off the list; one survey of human sightings: stays
-    setSources({ 7: { AQ: [16, 1, 1, 'tags'], SC: [18, 1, 0, 'survey'] } });
-    expect(recordedIn(sp({ key: 7, seen: 15000, countries: [['AQ', 16], ['SC', 18]] }), 'AQ')).toBe(0);
-    expect(recordedIn(sp({ key: 7, seen: 15000, countries: [['AQ', 16], ['SC', 18]] }), 'SC')).toBe(18);
+    // one tracking study, all tag positions: off the list; one survey of human sightings, or one camera-trap
+    // study (machine observations too): stays
+    setSources({ pairs: { 7: { AQ: [16, 1, 1, 'tags'], SC: [18, 1, 0, 'survey'], KH: [29, 1, 1, 'traps'] } }, tracking: { tags: 'Whale shark tracking' } });
+    const ws = sp({ key: 7, seen: 15000, countries: [['AQ', 16], ['SC', 18], ['KH', 29]] });
+    expect(recordedIn(ws, 'AQ')).toBe(0);
+    expect(recordedIn(ws, 'SC')).toBe(18);
+    expect(recordedIn(ws, 'KH')).toBe(29);
+    // the first full run's file held the pairs alone: without tracking titles nothing is dropped
+    setSources({ 7: { AQ: [16, 1, 1, 'tags'] } });
+    expect(recordedIn(ws, 'AQ')).toBe(16);
     setSources({});
   });
   it('sums a country\'s class, order and phylum counts into kinds of animal', () => {
