@@ -52,7 +52,8 @@ export function initQuiz(dialog: HTMLDialogElement, host: QuizHost) {
   const base = import.meta.env.BASE_URL;
 
   const load = (p: (typeof QUIZ_PLACES)[number]) => {
-    if (!cache.has(p.name)) cache.set(p.name, (async () => {
+    const key = `${api.currentKingdom()}:${p.name}`; // the area lists follow the Animals | Plants switch
+    if (!cache.has(key)) cache.set(key, (async () => {
       const box = geohashBounds(geohash(p.lon, p.lat, 3));
       const wkt = bboxToWkt(box);
       const [facet, own] = await Promise.all([api.gbifFacet({ geometry: wkt }, 'speciesKey', 1000), api.knownIndex(base)]);
@@ -62,26 +63,29 @@ export function initQuiz(dialog: HTMLDialogElement, host: QuizHost) {
       });
       return { place: p, box, wkt, ids: new Set(facet.map((x) => Number(x.name))), photo };
     })());
-    return cache.get(p.name)!;
+    return cache.get(key)!;
   };
 
   const body = h('div', { class: 'quiz-body' });
   dialog.append(h('button', { class: 'about-close', text: '×', attrs: { 'aria-label': t('Close the quiz') }, on: { click: () => dialog.close() } }), body);
   dialog.addEventListener('close', () => host.showSquare(null));
-  let score = 0, round = 0, order: (typeof QUIZ_PLACES)[number][] = [];
+  // round: questions asked; at: the next place in order (a place with too few photographed species is skipped, not
+  // counted as a question: the Antarctic Peninsula has hardly any plants)
+  let score = 0, round = 0, at = 0, order: (typeof QUIZ_PLACES)[number][] = [];
 
   const finish = () => {
     host.showSquare(null);
     body.replaceChildren(
       h('h2', { text: t('Quiz finished') }),
-      h('p', { class: 'quiz-score', text: t('{0} of {1} right', score, ROUNDS) }),
+      h('p', { class: 'quiz-score', text: t('{0} of {1} right', score, round) }),
       h('p', { text: t('Every answer came from real records in GBIF. Click anywhere on the globe to see the whole list of a place.') }),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn small', text: t('Play again'), on: { click: start } })));
   };
 
   const ask = async () => {
-    if (round >= ROUNDS) { finish(); return; }
-    const p = order[round % order.length];
+    if (round >= ROUNDS || at >= order.length) { finish(); return; }
+    const p = order[at];
+    const skip = () => { at++; ask(); };
     body.replaceChildren(h('p', { class: 'fine', text: t('Question {0} of {1}: loading…', round + 1, ROUNDS) }));
     host.flyTo(p.lon, p.lat, 4);
     try {
@@ -90,7 +94,7 @@ export function initQuiz(dialog: HTMLDialogElement, host: QuizHost) {
       if (!dialog.open) return;
       host.showSquare(here.box);
       const r = buildRound(here, rest);
-      if (!r) { round++; ask(); return; }
+      if (!r) { skip(); return; }
       // the decoys are outside the place's top 1,000 species; GBIF confirms they have no record there at all
       const checked: Candidate[] = [];
       for (const d of r.decoys) {
@@ -99,12 +103,12 @@ export function initQuiz(dialog: HTMLDialogElement, host: QuizHost) {
         if (n === 0) checked.push(d);
       }
       if (!dialog.open) return;
-      if (checked.length < 3) { round++; ask(); return; }
+      if (checked.length < 3) { skip(); return; }
       const choices = sample([r.answer, ...checked], 4);
       const grid = h('ul', { class: 'quiz-grid' });
       const note = h('p', { class: 'quiz-note', attrs: { 'aria-live': 'polite' } });
       const next = h('button', { class: 'btn small', text: round + 1 >= ROUNDS ? t('See the score') : t('Next question'), attrs: { hidden: true } });
-      next.addEventListener('click', () => { round++; ask(); });
+      next.addEventListener('click', () => { round++; at++; ask(); });
       for (const c of choices) {
         const frame = h('div', { class: 'tile-photo' });
         loadPhoto(frame, [`${base}data/photos/${c.id}.webp`], '', true);
@@ -136,7 +140,7 @@ export function initQuiz(dialog: HTMLDialogElement, host: QuizHost) {
     }
   };
 
-  function start() { score = 0; round = 0; order = sample(QUIZ_PLACES, QUIZ_PLACES.length); ask(); }
+  function start() { score = 0; round = 0; at = 0; order = sample(QUIZ_PLACES, QUIZ_PLACES.length); ask(); }
 
   return { open: () => { start(); } };
 }

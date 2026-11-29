@@ -11,7 +11,7 @@ import {
 } from './taxa';
 import { articleTitle, commonsAudio, commonsThumbs, type WikiInfo } from './wiki';
 import { monthChart, monthsFromFacet, renderJourneys, seasonLine, type JourneyHost } from './journeys';
-import { openLightbox, type Shot } from './lightbox';
+import type { Shot } from './lightbox';
 import { isSaved, toggleSaved } from './saved';
 import { silhouette } from './silhouettes';
 import { chao1, formatLength, formatLife, formatMass, parseTraits, rangeOverlap, toCsv, type Traits } from './science';
@@ -960,7 +960,7 @@ export { THREATENED };
 /** Open the viewer at slot i of a list whose first slot (the large photo) may still be empty. */
 function openShot(shots: Shot[], i: number) {
   const list = shots.filter(Boolean);
-  openLightbox(list, shots[0] ? i : i - 1);
+  void import('./lightbox').then((m) => m.openLightbox(list, shots[0] ? i : i - 1));
 }
 
 /** Kinds of animal recorded too patchily for a richness estimate (see surveyBox). */

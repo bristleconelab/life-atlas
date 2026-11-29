@@ -4,6 +4,7 @@
 import { h } from './dom';
 import { t } from './i18n';
 import type { AreaRef } from './state';
+import type { Kingdom } from './taxa';
 
 export interface TourHost {
   place(lat: number, lon: number, zoom: number, area?: AreaRef, label?: string): void;
@@ -14,6 +15,7 @@ export interface TourHost {
   globe(lon: number, lat: number, zoom: number): void;
   closePanel(): void;
   setStep(step: number | null): void;
+  kingdom(k: Kingdom): void;
 }
 
 interface Stop {
@@ -24,6 +26,8 @@ interface Stop {
   spot?: string;
   /** Use it: click the spotted control (or run this on it) once it appears. */
   act?: 'click' | ((el: HTMLElement) => void);
+  /** The Animals | Plants switch for this stop (animals when unset). */
+  kingdom?: Kingdom;
 }
 
 /** Serengeti National Park, simplified from OpenStreetMap (as the protected-areas layer would give it). */
@@ -69,6 +73,12 @@ export const STOPS: Stop[] = [
   { title: t('Two species side by side'),
     text: t('"Compare with another species" puts two animals together: lion in yellow, leopard in blue, and in white the ground where both have been recorded.'),
     go: (x) => { x.layer(false); x.compare(5219404, 5219436); }, spot: '.overlap-box' },
+  { title: t('Plants too: the Cape of South Africa'),
+    text: t('Switched for you: "Plants" under the search box turns every list, layer and search to plants. Around Cape Town lies the Cape Floristic Region, about 9,000 plant species on a strip of land, two thirds of them found nowhere else.'),
+    go: (x) => { x.layer(false); x.place(-33.96, 18.6, 6); }, spot: '.kingdom', kingdom: 'plants' },
+  { title: t('The African baobab and its relatives'),
+    text: t('A plant\'s page works like an animal\'s: where it has been recorded, photos, Red List and its closest relatives. Of the eight baobab species, six grow only on Madagascar and one in north-western Australia.'),
+    go: (x) => { x.layer(false); x.species(5406695); }, spot: '.relatives', kingdom: 'plants' },
   { title: t('Ground nobody has looked at for ten years'),
     text: t('Green squares have animal records from the last ten years; grey ones only older records. Grey ground is where the next naturalist will find the most news.'),
     go: (x) => { x.closePanel(); x.layer('age'); x.globe(60, 30, 1.4); }, spot: '#legend' },
@@ -113,6 +123,7 @@ export function initTour(card: HTMLElement, host: TourHost) {
     next.textContent = step === STOPS.length - 1 ? t('Finish') : t('Next');
     host.setStep(step + 1);
     if (!move) return;
+    host.kingdom(s.kingdom ?? 'animals');
     s.go(host);
     if (!s.spot) return;
     const el = await waitFor(s.spot, 45000, () => my === run && !card.hidden);

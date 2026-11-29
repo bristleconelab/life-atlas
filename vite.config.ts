@@ -20,6 +20,10 @@ function staticPages(): Plugin {
 export default defineConfig({
   base: process.env.BASE ?? '/',
   plugins: [staticPages()],
-  build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  // MapLibre in a chunk of its own: it changes only with an upgrade, so a site deploy leaves it in the browser's cache
+  build: {
+    target: 'es2022', chunkSizeWarningLimit: 1100,
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'maplibre', test: /node_modules[\\/]maplibre-gl/ }] } } },
+  },
   test: { environment: 'node', include: ['test/**/*.test.ts'] },
 });

@@ -14,8 +14,7 @@ import { outerRings, ringsBox } from './geo';
 import { KINGDOM_KEY, type Kingdom } from './taxa';
 import { removeSaved, savedList } from './saved';
 import { languageName, LANGS, lang, setLang, t, tn } from './i18n';
-import { initTour } from './tour';
-import { initQuiz } from './quiz';
+import type { TourHost } from './tour';
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const base = import.meta.env.BASE_URL;
@@ -217,8 +216,8 @@ const setLooked = async (on: boolean | 'age') => {
 lookedBtn.addEventListener('click', () => setLooked(looked ? false : true));
 legend.querySelectorAll<HTMLButtonElement>('.mode button').forEach((b) => b.addEventListener('click', () => setLooked(b.dataset.mode === 'age' ? 'age' : true)));
 
-// Guided tour
-const tour = initTour($('#tour'), {
+// Guided tour, loaded on first use (a button press or a #tour= link)
+const tourHost: TourHost = {
   place: (lat, lon, zoom, area, label) => { hint.hidden = true; globe.flyTo(lon, lat, zoom); panel.showPlace(lat, lon, area, label); },
   compare: (a, b) => { hint.hidden = true; panel.showCompare(a, b); },
   parks: (on) => { if (on !== parksOn) setParks(on); },
@@ -227,8 +226,12 @@ const tour = initTour($('#tour'), {
   globe: (lon, lat, zoom) => globe.flyTo(lon, lat, zoom),
   closePanel: () => { if (panel.isOpen) panel.close(); },
   setStep: (n) => { tourStep = n; setHash(parseHash(location.hash), true); },
-});
-$('#tour-open').addEventListener('click', () => { hint.hidden = true; applyKingdom('animals', false); tour.start(1); }); // the tour's stops are animals
+  kingdom: (k) => { if (k !== kingdom) applyKingdom(k, false); },
+};
+let tourP: Promise<{ start(n: number): void; readonly open: boolean }> | null = null;
+let tourOpen = () => false;
+const getTour = () => (tourP ??= import('./tour').then((m) => { const x = m.initTour($('#tour'), tourHost); tourOpen = () => x.open; return x; }));
+$('#tour-open').addEventListener('click', () => { hint.hidden = true; applyKingdom('animals', false); void getTour().then((x) => x.start(1)); }); // each stop sets Animals or Plants itself
 
 // Migrations: the species with a MiCO network, by kind of animal, most connected first
 const GROUP_NAME: Record<string, string> = Object.fromEntries(Object.entries({ seaturtle: 'Sea turtles', mammal: 'Sea mammals', bird: 'Seabirds', fish: 'Fish and sharks' }).map(([k, v]) => [k, t(v)]));
@@ -366,8 +369,9 @@ migrations.querySelector('.about-close')?.addEventListener('click', () => migrat
 // Quiz: a drawer on the right, so the globe flies to each place beside it
 {
   const dlg = $<HTMLDialogElement>('#quiz');
-  const quiz = initQuiz(dlg, { flyTo: (lon, lat, zoom) => globe.flyTo(lon, lat, zoom), showSquare: (b) => globe.showSquare(b), closePanel: () => { if (panel.isOpen) panel.close(); } });
-  $('#quiz-open').addEventListener('click', () => { hint.hidden = true; openDrawer(dlg); quiz.open(); });
+  let quizP: Promise<{ open(): void }> | null = null;
+  const getQuiz = () => (quizP ??= import('./quiz').then((m) => m.initQuiz(dlg, { flyTo: (lon, lat, zoom) => globe.flyTo(lon, lat, zoom), showSquare: (b) => globe.showSquare(b), closePanel: () => { if (panel.isOpen) panel.close(); } })));
+  $('#quiz-open').addEventListener('click', () => { hint.hidden = true; openDrawer(dlg); void getQuiz().then((q) => q.open()); });
 }
 
 // About
@@ -388,7 +392,7 @@ const apply = (s: ViewState) => {
     if (k !== kingdom) applyKingdom(k, false);
     if ((s.looked ?? false) !== looked) setLooked(s.looked ?? false);
     // a link to a tour stop: the stop opens its own view (place, species, layer); nothing below may undo it
-    if (s.tour && !tour.open) { tour.start(s.tour); return; }
+    if (s.tour && !tourOpen()) { const n = s.tour; void getTour().then((x) => x.start(n)); return; }
     if (s.sp && s.vs) { hint.hidden = true; panel.showCompare(s.sp, s.vs); }
     else if (s.sp) {
       hint.hidden = true;
