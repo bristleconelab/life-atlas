@@ -1,0 +1,79 @@
+name: Refresh plant page data (monthly)
+
+# Re-fetches the data behind the static plant pages (scripts/fetch_pages_data.py --kingdom plants: the plants with the
+# most Wikipedia editions, then GBIF, Wikipedia, Commons) and their 320 px photos, refuses data much smaller than the
+# committed data, commits it and starts the deploy. Its own workflow, two weeks after the animal pages
+# (refresh-pages.yml): both together would not fit one runner's time limit.
+
+on:
+  schedule:
+    - cron: "17 3 18 * *" # 18th of each month, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit the refreshed data
+  actions: write # start deploy.yml: pushes made with GITHUB_TOKEN do not trigger other workflows
+
+concurrency:
+  group: refresh-plants
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      # answers are cached per month, so a re-run after a failure resumes instead of starting over
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/http-cache
+          key: plants-http-${{ steps.month.outputs.m }}-${{ github.run_id }}
+          restore-keys: plants-http-${{ steps.month.outputs.m }}-
+      - name: Fetch
+        run: python -I -u scripts/fetch_pages_data.py --kingdom plants --n 3000 --out "$RUNNER_TEMP/pages" --cache "$RUNNER_TEMP/http-cache"
+      - name: Check the new data against the committed data
+        run: |
+          python -I - "$RUNNER_TEMP/pages" <<'PY'
+          import json, os, sys
+          path = "data/pages/plants.json"
+          old_n = len(json.load(open(path))["rows"]) if os.path.exists(path) else 0
+          new_n = len(json.load(open(f"{sys.argv[1]}/plants.json"))["rows"])
+          print(f"plants: {old_n} -> {new_n}")
+          if new_n < 0.9 * old_n:
+              sys.exit(f"::error::plants fell from {old_n} to {new_n}; keeping the old data")
+          PY
+          cp "$RUNNER_TEMP/pages/plants.json" data/pages/plants.json
+      # the site's own 320 px photos for plants new this month (existing files are kept)
+      - name: Photos
+        run: |
+          pip install --quiet pillow
+          python -I -u scripts/fetch_photos.py --data data/pages/plants.json --out public/data/photos
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name ismoilovdevml
+          git config user.email 107093598+ismoilovdevml@users.noreply.github.com
+          git add data/pages/plants.json public/data/photos
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Refresh plant page data ($(date -u +%F))"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - name: Deploy the site
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main
