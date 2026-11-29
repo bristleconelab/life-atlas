@@ -33,9 +33,9 @@ An open atlas of animal and plant life on a 3D globe, built on [GBIF](https://ww
 - **Compare, save and share.** Two species side by side with the ground they share, a CSV of any list, animals saved
   in your browser and a link for every place, area and species. English and Uzbek; another language is one file of
   translations (`src/locales/`).
-- **A page for each of 2,998 animals and 250 countries and territories.** [The best-known animals](https://life.bristleconelab.org/animals/)
-  (photo, summary, Red List, a map of records, the countries they are recorded in) and [animals by country](https://life.bristleconelab.org/places/),
-  plain pages that search engines read, each opening into the globe.
+- **A page for each of 2,998 animals, 2,980 plants and 250 countries and territories.** [The best-known animals](https://life.bristleconelab.org/animals/)
+  and [plants](https://life.bristleconelab.org/plants/) (photo, summary, Red List, a map of records, the countries they are recorded in) and
+  [animals by country](https://life.bristleconelab.org/places/), plain pages that search engines read, each opening into the globe.
 
 | Any animal: where it has been recorded | A protected area: Serengeti National Park |
 |---|---|
