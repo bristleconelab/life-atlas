@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { pickSeaName, speciesQuery } from '../src/api';
 import { formatHash, parseHash } from '../src/state';
-import { articleTitle, commonsFile, commonsThumb, parseWikidata, pickName } from '../src/wiki';
+import { articleTitle, commonsFile, commonsThumb, parseWikidata, pickName, taxonInfo, taxonRow, TAXON_SHARDS } from '../src/wiki';
+import { plantNameShards, taxaShards } from '../pages/build';
 
 describe('url state', () => {
   it('round-trips place, species and layer', () => {
@@ -153,5 +154,30 @@ describe('the kingdom in the link', () => {
   it('keeps plants and leaves animals out', () => {
     expect(parseHash(formatHash({ kingdom: 'plants', at: { lat: 1, lon: 2 } })).kingdom).toBe('plants');
     expect(formatHash({ at: { lat: 1, lon: 2 } })).not.toContain('k=');
+  });
+});
+
+describe("the site's own taxon files", () => {
+  const cols = (o: Partial<Record<'sci' | 'image' | 'labelEn' | 'labelUz' | 'titleEn' | 'titleUz' | 'commonEn', string>>) =>
+    ['7', o.sci ?? '', o.image ?? '', o.labelEn ?? '', o.labelUz ?? '', o.titleEn ?? '', o.titleUz ?? '', o.commonEn ?? ''];
+  it('packs names, photo and articles, and unpacks them in each language', () => {
+    const row = taxonRow(cols({ sci: 'Canis lupus', image: 'Eurasian wolf 2.jpg', labelEn: 'grey wolf', labelUz: 'Boʻri', titleEn: 'Wolf', titleUz: 'Boʻri' }));
+    expect(taxonInfo(row, 'en')).toEqual({ sci: 'Canis lupus', image: 'Eurasian wolf 2.jpg', name: 'Grey wolf', article: 'https://en.wikipedia.org/wiki/Wolf', articleLang: 'en' });
+    expect(taxonInfo(row, 'uz')).toMatchObject({ name: 'Boʻri', article: 'https://uz.wikipedia.org/wiki/Bo%CA%BBri', articleLang: 'uz' });
+  });
+  it('never uses the scientific name as an everyday name', () => {
+    const row = taxonRow(cols({ sci: 'Viburnum opulus', image: 'V.jpg', labelUz: 'Viburnum opulus', titleEn: '=' }));
+    expect(row).toEqual(['Viburnum opulus', 'V.jpg', 0, 0, 1]);
+    expect(taxonInfo(row, 'uz')).toMatchObject({ name: undefined, article: 'https://en.wikipedia.org/wiki/Viburnum_opulus' });
+  });
+  it('takes the article title, then a common name, and stores a title equal to the name once', () => {
+    expect(taxonRow(cols({ sci: 'Pinus caribaea', titleEn: 'Caribbean pine' }))).toEqual(['Pinus caribaea', 0, 'Caribbean pine', 0, 'Caribbean pine'].map((x, i) => (i === 4 ? 2 : x)));
+    expect(taxonRow(cols({ sci: 'Aus bus', titleEn: '=', commonEn: 'blue thing' }))).toEqual(['Aus bus', 0, 'Blue thing', 0, 1]);
+  });
+  it('puts each taxon in its shard', () => {
+    const shards = taxaShards(['key\tsci\timage\tlabelEn\tlabelUz\ttitleEn\ttitleUz\tcommonEn', `${TAXON_SHARDS + 5}\tAus bus\tA.jpg\t\t\t\t\t`, ''].join('\n'));
+    expect(shards).toHaveLength(TAXON_SHARDS);
+    expect(shards[5]).toEqual({ [TAXON_SHARDS + 5]: ['Aus bus', 'A.jpg'] });
+    expect(plantNameShards('key\tsci\n9\tCus dus\n')[9]).toEqual({ 9: 'Cus dus' });
   });
 });

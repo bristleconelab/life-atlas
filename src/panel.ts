@@ -228,8 +228,7 @@ export class Panel {
       if (query) shown = shown.filter((x) => nameOf(x).includes(query));
       return shown;
     };
-    // names for the whole list, in batches, so "find" can match animals not shown yet (the site's own index answers
-    // the well-known ones at once; Wikidata the rest)
+    // names for the whole list, in batches, so "find" can match species not shown yet
     const lookAll = async () => {
       const my = ++looking;
       const pool = active === 'all' ? list : list.filter((x) => x.group === active);
@@ -276,7 +275,7 @@ export class Panel {
         const global = await api.gbifGlobalCounts(keys, signal, (n, sofar) => {
           if (t !== this.token) return;
           // redraw at most every 2.5 s while counting: the first answers show, without the list flickering
-          if (sofar.size && Date.now() - drawn > 2500) { drawn = Date.now(); share = shareOf(sofar); this.share = share; if (onlyHere) render(); }
+          if (sofar.size && Date.now() - drawn > (share && base().length ? 2500 : 300)) { drawn = Date.now(); share = shareOf(sofar); this.share = share; if (onlyHere) render(); }
           progress = n < keys.length ? tx('Counting their records worldwide: {0} of {1}…', fmt(n), fmt(keys.length)) : '';
           listNote.textContent = [onlyHere && share ? noteFor() : '', progress].filter(Boolean).join(' ');
         }, known).catch(() => null);
@@ -296,7 +295,8 @@ export class Panel {
       if (onlyHere && share) listNote.textContent = [noteFor(shown.length), progress].filter(Boolean).join(' ');
       if (onlyThreat && threat) listNote.textContent = tx('{0} (IUCN: critically endangered, endangered or vulnerable).', tn(shown.length, '{0} threatened species', '{0} threatened species'));
       grid.replaceChildren();
-      if (!shown.length) grid.append(h('li', { class: 'mosaic-empty', text: query ? tx('Nothing in this list matches. Names are still being looked up for some.') : tx('None here.') }));
+      if (!shown.length && onlyHere && counting) for (let i = 0; i < 6; i++) grid.append(h('li', { class: 'tile-skeleton', attrs: { 'aria-hidden': 'true' } })); // still counting: not "none" yet
+      else if (!shown.length) grid.append(h('li', { class: 'mosaic-empty', text: query ? tx('Nothing in this list matches. Names are still being looked up for some.') : tx('None here.') }));
       let n = 0;
       const page = () => {
         const slice = shown.slice(n, n + PAGE);
@@ -325,7 +325,7 @@ export class Panel {
     csv.addEventListener('click', async () => {
       csv.disabled = true;
       const label = csv.textContent;
-      // names for every row: Wikidata in batches of 240, then GBIF itself (background queue) for those it lacks
+      // names for every row: the site's files in batches of 240, then GBIF itself (background queue) for those it lacks
       for (let i = 0; i < list.length && !signal.aborted; i += 240) {
         csv.textContent = tx('Preparing names… {0} of {1}', fmt(Math.min(i + 240, list.length)), fmt(list.length));
         await this.lookup(list.slice(i, i + 240), signal).catch(() => {});
@@ -353,11 +353,8 @@ export class Panel {
     more.hidden = true;
 
     const head = mixed.slice(0, PREFETCH);
-    // the site's own index answers in milliseconds: order by it and draw at once; when it covers few of the first
-    // tiles (a place of little-known animals), give Wikidata a moment too
-    const own = await api.knownIndex(import.meta.env.BASE_URL);
-    const ownShare = head.filter((x) => own[x.key]?.[3]).length / Math.max(1, head.length);
-    await Promise.race([this.lookup(head, signal), new Promise((r) => setTimeout(r, ownShare >= 0.25 ? 0 : 4000))]);
+    // the site's own files answer in well under a second: order by them and draw; on a slow connection draw anyway
+    await Promise.race([this.lookup(head, signal), new Promise((r) => setTimeout(r, 1500))]);
     if (t !== this.token) return;
     const hasPhoto = (x: Taxon) => !!(this.known.get(x.key)?.image || this.known.get(x.key)?.photo);
     mixed = [...head.filter(hasPhoto), ...head.filter((x) => !hasPhoto(x)), ...mixed.slice(PREFETCH)];
@@ -440,13 +437,12 @@ export class Panel {
     return box;
   }
 
-  /** Names, scientific names and photos for species not looked up yet: Wikidata by GBIF id first, then GBIF itself,
-   *  then an openly licensed iNaturalist photo. */
+  /** Names, scientific names and photos for species not looked up yet, from the site's own files (api.taxaFacts). */
   private async lookup(taxa: Taxon[], signal: AbortSignal) {
     let need = taxa.filter((x) => !this.known.has(x.key));
     if (!need.length) return;
-    // the well-known animals come from the site's own index and photos: no Wikidata round trip, no Wikimedia download.
-    // One the site has no photo of keeps its name and Red List status from the index and still asks Wikidata for a photo.
+    // the well-known species come from the site's own index and photos: no Wikimedia download. One the site has no
+    // photo of keeps its name and Red List status from the index.
     const own = await api.knownIndex(import.meta.env.BASE_URL);
     const partial = new Map<number, Known>();
     for (const s of need) {
@@ -459,25 +455,35 @@ export class Panel {
     }
     need = need.filter((x) => !this.known.has(x.key));
     if (!need.length) return;
-    const info = await api.wikidataByAphia(need.map((s) => s.key), undefined, this.lang, signal).catch(() => new Map<number, WikiInfo>());
+    const info = await api.taxaFacts(import.meta.env.BASE_URL, need.map((s) => s.key), this.lang, signal);
     if (signal.aborted) return;
     for (const s of need) this.known.set(s.key, { ...(info.get(s.key) ?? {}), ...(partial.get(s.key) ?? {}) });
   }
 
-  /** Scientific and English names from GBIF for tiles Wikidata did not know, six at a time. */
-  private async fillFromGbif(keys: number[], t: number, apply: (k: number) => void, signal?: AbortSignal) {
-    for (let i = 0; i < keys.length && t === this.token; i += 6) {
-      await Promise.all(keys.slice(i, i + 6).map(async (k) => {
-        const sp = await api.gbifSpecies(k, signal, true).catch(() => null);
-        if (!sp || t !== this.token) return;
-        const kn = this.known.get(k) ?? {};
-        kn.sci ??= sp.canonicalName ?? sp.scientificName;
-        if (!kn.name && sp.vernacularName && lang === 'en') kn.name = capital(sp.vernacularName);
-        if (!kn.image && !kn.photo) kn.photo = (await api.gbifPhoto(k, signal, true).catch(() => null)) ?? undefined;
-        this.known.set(k, kn);
-        apply(k);
-      }));
-    }
+  /** What the site's files lack, from GBIF: scientific (and English) names first, for every tile, then an openly
+   *  licensed iNaturalist photo. Stops when the tiles are gone (`live`). */
+  private async fillFromGbif(keys: number[], live: () => boolean, apply: (k: number) => void, signal?: AbortSignal) {
+    const each = async (todo: number[], job: (k: number, kn: Known) => Promise<void>) => {
+      let i = 0;
+      const worker = async () => {
+        while (i < todo.length && live()) {
+          const k = todo[i++], kn = this.known.get(k) ?? {};
+          await job(k, kn);
+          this.known.set(k, kn);
+          if (live()) apply(k);
+        }
+      };
+      await Promise.all(Array.from({ length: 4 }, worker)); // as many as GBIF answers at once
+    };
+    await each(keys.filter((k) => !this.known.get(k)?.sci), async (k, kn) => {
+      const sp = await api.gbifSpecies(k, signal, true).catch(() => null);
+      if (!sp) return;
+      kn.sci = sp.canonicalName ?? sp.scientificName;
+      if (!kn.name && sp.vernacularName && lang === 'en') kn.name = capital(sp.vernacularName);
+    });
+    await each(keys.filter((k) => { const w = this.known.get(k); return !w?.image && !w?.photo; }), async (k, kn) => {
+      kn.photo = (await api.gbifPhoto(k, signal, true).catch(() => null)) ?? undefined;
+    });
   }
 
   private fillTiles(t: number, grid: HTMLElement, slice: Taxon[], signal: AbortSignal) {
@@ -510,7 +516,7 @@ export class Panel {
       if (w.image) loadPhoto(frame, commonsThumbs(w.image, 330), '', false).dataset.file = w.image;
       else if (w.photo) { const img = loadPhoto(frame, [w.photo.url], '', false); img.title = `${tx('Photo')}: ${w.photo.credit}, ${w.photo.licence}${w.photo.own ? '' : ', iNaturalist'}`; }
     };
-    for (const k of tiles.keys()) if (this.known.has(k)) apply(k); // from the site's own index: no wait for Wikidata
+    for (const k of tiles.keys()) if (this.known.has(k)) apply(k); // looked up before: no wait
     this.lookup(slice, signal).then(() => {
       if (t !== this.token) return;
       for (const k of tiles.keys()) apply(k);
@@ -523,7 +529,8 @@ export class Panel {
         });
       });
       const missing = slice.map((s) => s.key).filter((k) => { const w = this.known.get(k); return !w?.sci || (!w?.image && !w?.photo); }); // own-index photos count: no needless GBIF lookups
-      this.fillFromGbif(missing, t, apply, signal).then(() => {
+      const live = () => t === this.token && [...tiles.values()].some((li) => li.isConnected); // a redraw replaces them
+      this.fillFromGbif(missing, live, apply, signal).then(() => {
         for (const li of tiles.values()) {
           const f = li.querySelector<HTMLElement>('.tile-photo')!;
           if (f.dataset.photo === 'loading' && !f.querySelector('img')) f.dataset.photo = 'none';
@@ -584,10 +591,9 @@ export class Panel {
       }
     }
 
-    // GBIF first: everything that needs only GBIF draws as soon as it answers. Wikidata (everyday name, large photo,
-    // Wikipedia) fills in when it comes back; QLever can take over ten seconds (12.8 s measured 2026-11-28), and the
-    // page used to wait for it before drawing anything else.
-    const infoP = api.wikidataByAphia([id], undefined, this.lang, signal).then((m) => m.get(id) ?? null).catch(() => null);
+    // everyday name, large photo and Wikipedia article: the site's own files; Wikidata only when they lack them
+    const facts0 = (ids: number[]) => api.taxaFacts(import.meta.env.BASE_URL, ids, this.lang, signal).catch(() => new Map<number, WikiInfo>());
+    const infoP = facts0([id]).then((m) => m.get(id) ?? null);
     const [sp0, total, red0] = await Promise.all([
       api.gbifSpecies(id, signal).catch(() => null),
       api.gbifCount({ taxonKey: id }, signal).catch(() => null),
@@ -653,19 +659,14 @@ export class Panel {
       this.cleanups.push(renderJourneys({ id, commonName: this.species?.name ?? sci, sci, names: synNames, signal }, journeys, this.host.journeys, () => t === this.token));
     });
 
-    // ---- Wikidata: everyday name, the large photo and the Wikipedia summary ----
+    // ---- everyday name, the large photo and the Wikipedia summary ----
     let wiki: WikiInfo = { ...((await infoP) ?? {}) };
     if (t !== this.token) return;
-    if (!wiki.image) {
-      const byName = await api.wikidataByAphia([id], new Map([[id, sci]]), this.lang, signal).then((m) => m.get(id)).catch(() => undefined);
-      if (t !== this.token) return;
-      if (byName) wiki = { ...byName, ...Object.fromEntries(Object.entries(wiki).filter(([, v]) => v != null)) };
-    }
     if (!wiki.image) {
       // Wikidata may know it under a synonym's GBIF key (the snow leopard sits under Panthera uncia, GBIF has Uncia uncia)
       const syn = await api.gbifSynonyms(id, signal);
       if (syn.length) {
-        const m = await api.wikidataByAphia(syn, undefined, this.lang, signal).catch(() => new Map<number, WikiInfo>());
+        const m = await facts0(syn);
         const hit = syn.map((k) => m.get(k)).find((w) => w?.image) ?? syn.map((k) => m.get(k)).find((w) => w?.name);
         if (hit) wiki = { ...hit, ...Object.fromEntries(Object.entries(wiki).filter(([, v]) => v != null)) };
       }
@@ -893,14 +894,14 @@ export class Panel {
     const load = async (id: number) => {
       const [sp, total, red, info, zones] = await Promise.all([
         api.gbifSpecies(id, signal).catch(() => null), api.gbifCount({ taxonKey: id }, signal).catch(() => 0), api.gbifRedList(id, signal),
-        api.wikidataByAphia([id], undefined, this.lang, signal).then((m) => m.get(id) ?? {}).catch(() => ({} as WikiInfo)),
+        api.taxaFacts(import.meta.env.BASE_URL, [id], this.lang, signal).then((m) => m.get(id) ?? {}).catch(() => ({} as WikiInfo)),
         api.gbifVertical(id, signal).catch(() => ({ zones: ZONES.map(() => 0), values: null })),
       ]);
       let wiki: WikiInfo = info;
       if (!wiki.image) {
         // Wikidata may file the species under a synonym's GBIF key (the snow leopard), as on the species page
         const syn = await api.gbifSynonyms(id, signal);
-        const m = syn.length ? await api.wikidataByAphia(syn, undefined, this.lang, signal).catch(() => new Map<number, WikiInfo>()) : new Map<number, WikiInfo>();
+        const m = syn.length ? await api.taxaFacts(import.meta.env.BASE_URL, syn, this.lang, signal).catch(() => new Map<number, WikiInfo>()) : new Map<number, WikiInfo>();
         const hit = syn.map((k) => m.get(k)).find((w) => w?.image);
         if (hit) wiki = { ...hit, ...Object.fromEntries(Object.entries(wiki).filter(([, v]) => v != null)) };
       }

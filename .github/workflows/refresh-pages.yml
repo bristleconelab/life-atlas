@@ -60,6 +60,16 @@ jobs:
       # holds the rest), so this takes minutes after the first full run
       - name: Country sources
         run: python -I -u scripts/check_country_sources.py --data data/pages/species.json --out data/pages/country_sources.json --cache "$RUNNER_TEMP/http-cache"
+      # names and photos for the tiles of every other taxon: seven bulk QLever queries, about two minutes
+      - name: Taxon names and photos
+        run: |
+          python -I -u scripts/fetch_taxa_index.py --out "$RUNNER_TEMP/names"
+          for f in taxa plants; do
+            old=$(wc -l < "data/names/$f.tsv"); new=$(wc -l < "$RUNNER_TEMP/names/$f.tsv")
+            echo "$f: $old -> $new"
+            if [ "$new" -lt $((old * 9 / 10)) ]; then echo "::error::$f.tsv fell from $old to $new lines; keeping the old data"; exit 1; fi
+            cp "$RUNNER_TEMP/names/$f.tsv" data/names/
+          done
       # the site's own 320 px photos for species new this month (existing files are kept)
       - name: Photos
         run: |
@@ -79,7 +89,7 @@ jobs:
         run: |
           git config user.name ismoilovdevml
           git config user.email 107093598+ismoilovdevml@users.noreply.github.com
-          git add data/pages public/data/photos README.md
+          git add data/pages data/names public/data/photos README.md
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "Refresh animal and country page data ($(date -u +%F))"
           git pull --rebase origin main

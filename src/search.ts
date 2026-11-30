@@ -117,7 +117,7 @@ export function initSearch(input: HTMLInputElement, list: HTMLUListElement, stat
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     if (!hits.length) return;
-    const info = (await api.wikidataByAphia(hits.map((x) => x.id), undefined, lang, signal).catch(() => null)) ?? new Map();
+    const info = (await api.taxaFacts(import.meta.env.BASE_URL, hits.map((x) => x.id), lang, signal).catch(() => null)) ?? new Map();
     if (my !== seq) return;
     hits.forEach((hit) => {
       const w = info.get(hit.id), li = list.querySelector<HTMLElement>(`li[data-taxon="${hit.id}"]`);

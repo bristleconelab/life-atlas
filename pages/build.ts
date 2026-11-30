@@ -7,7 +7,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ALL_GROUPS, GROUPS, groupKeys, groupOfKeys, PLANT_GROUPS, WILD_BASIS, type GroupId, type Kingdom } from '../src/taxa.ts';
-import { commonsThumbs, latinLike } from '../src/wiki.ts';
+import { commonsThumbs, latinLike, taxonRow, TAXON_SHARDS, taxonShard, type TaxonRow } from '../src/wiki.ts';
 export { latinLike };
 import { createHash } from 'node:crypto';
 
@@ -464,6 +464,27 @@ ${urls.map((u) => `  <url><loc>${esc(SITE + u)}</loc><lastmod>${esc(lastmod)}</l
 `;
 }
 
+/** data/names/taxa.tsv (scripts/fetch_taxa_index.py) cut into TAXON_SHARDS files: the globe loads only those its tiles need. */
+export function taxaShards(tsv: string): Record<string, TaxonRow>[] {
+  const out: Record<string, TaxonRow>[] = Array.from({ length: TAXON_SHARDS }, () => ({}));
+  for (const line of tsv.split('\n').slice(1)) {
+    if (!line) continue;
+    const cols = line.split('\t'), row = taxonRow(cols);
+    if (row.length > 1) out[taxonShard(Number(cols[0]))][cols[0]] = row;
+  }
+  return out;
+}
+
+/** data/names/plants.tsv: the plants that have only a scientific name. */
+export function plantNameShards(tsv: string): Record<string, string>[] {
+  const out: Record<string, string>[] = Array.from({ length: TAXON_SHARDS }, () => ({}));
+  for (const line of tsv.split('\n').slice(1)) {
+    const [key, sci] = line.split('\t');
+    if (sci) out[taxonShard(Number(key))][key] = sci;
+  }
+  return out;
+}
+
 // ---------- writing ----------
 const FONTS = [
   ['node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2', 'bricolage.woff2'],
@@ -493,6 +514,10 @@ export function writePages(root: string, out: string): number {
   put('places/index.html', placesIndex(m));
   put('sitemap.xml', sitemap(m, S.fetched));
   put('data/known.json', knownIndex(m, (key) => existsSync(join(root, 'public/data/photos', `${key}.webp`))));
+  const tf = join(root, 'data/names/taxa.tsv');
+  if (existsSync(tf)) taxaShards(readFileSync(tf, 'utf8')).forEach((rows, i) => put(`data/taxa/${i}.json`, JSON.stringify(rows)));
+  const nt = join(root, 'data/names/plants.tsv');
+  if (existsSync(nt)) plantNameShards(readFileSync(nt, 'utf8')).forEach((rows, i) => put(`data/taxa/p${i}.json`, JSON.stringify(rows)));
   put('_redirects', Object.entries(RENAMED).map(([from, to]) => `${from} ${to} 301`).join('\n') + '\n');
   put('data/places.json', JSON.stringify(Object.fromEntries(m.places.map((p) => [p.iso, p.slug]))));
   mkdirSync(join(out, 'static'), { recursive: true });

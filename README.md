@@ -47,7 +47,8 @@ An open atlas of animal and plant life on a 3D globe, built on [GBIF](https://ww
 
 ## Data
 
-Everything is fetched live by the browser from open services; the site has no server, cookies or analytics.
+Records, lists and maps are fetched live by the browser from open services; names and photos of 395,000 taxa come with
+the site (refreshed monthly), so a list does not wait for Wikidata. The site has no server or cookies.
 
 | What | Source | Licence |
 |---|---|---|

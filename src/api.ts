@@ -8,7 +8,7 @@
 //   Nominatim   https://nominatim.openstreetmap.org  the name of a clicked point on land (one request per click)
 //   Marine Regions https://www.marineregions.org  the name of a clicked point at sea
 import { groupsFor, KINGDOM_KEY, otherOf, planGroups, signedHeights, WILD_BASIS, zoneCounts, ZONES, type Kingdom, type Taxon } from './taxa';
-import { parseWikidata, type WikiInfo } from './wiki';
+import { parseWikidata, taxonInfo, taxonShard, type TaxonRow, type WikiInfo } from './wiki';
 
 const GBIF = 'https://api.gbif.org/v1';
 /** GBIF Backbone Taxonomy. */
@@ -436,6 +436,44 @@ let knownP: Promise<Record<string, KnownRow>> | null = null;
 export function knownIndex(base: string): Promise<Record<string, KnownRow>> {
   knownP ??= fetch(`${base}data/known.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   return knownP;
+}
+
+/** The site's own names and photos for ~395,000 taxa (data/taxa/, see scripts/fetch_taxa_index.py), one small file per
+ *  shard. null: the file did not load (a build without it, or the connection). */
+const shards = new Map<string, Promise<unknown>>();
+function loadShard<T>(base: string, file: string): Promise<Record<string, T> | null> {
+  let p = shards.get(file);
+  if (!p) {
+    p = fetch(`${base}data/taxa/${file}.json`, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    shards.set(file, p);
+    p.then((x) => { if (!x) shards.delete(file); }); // try again next time
+  }
+  return p as Promise<Record<string, T> | null>;
+}
+
+/** Name, photo and article for taxa, from the site's own files. Wikidata itself is asked only for what those files
+ *  cannot give: a file that did not load, or a name in a language they lack (then at most LOCAL_NAME_MS, and the
+ *  English name if it has not answered). Waiting for Wikidata here used to hold a list up for over 20 s (2026-11-30:
+ *  QLever hung for 15 s, the Wikidata Query Service answered 502). */
+const LOCAL_NAME_MS = 2500;
+export async function taxaFacts(base: string, ids: number[], lang = readerLanguage(), signal?: AbortSignal): Promise<Map<number, WikiInfo>> {
+  const out = new Map<number, WikiInfo>(), failed: number[] = [];
+  await Promise.all(ids.map(async (id) => {
+    const rows = await loadShard<TaxonRow>(base, String(taxonShard(id)));
+    if (!rows) failed.push(id);
+    else if (rows[id]) out.set(id, taxonInfo(rows[id], lang));
+    else if (currentKingdom() === 'plants') { // the other plants: a scientific name only (p<shard>.json)
+      const sci = (await loadShard<string>(base, `p${taxonShard(id)}`))?.[id];
+      if (sci) out.set(id, { sci });
+    }
+  }));
+  const live = (x: number[]) => wikidataByAphia(x, undefined, lang, signal).catch(() => new Map<number, WikiInfo>());
+  if (failed.length) for (const [k, v] of await live(failed)) out.set(k, v);
+  if (lang !== 'en' && lang !== 'uz' && out.size) {
+    const local = await Promise.race([live([...out.keys()]), sleep(LOCAL_NAME_MS).then(() => null)]);
+    if (local) for (const [k, v] of local) out.set(k, { ...out.get(k), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x != null)) });
+  }
+  return out;
 }
 
 /** Wikidata photo (Commons file name) for each scientific name, following an old name to the accepted taxon: one
