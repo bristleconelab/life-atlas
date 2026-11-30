@@ -2,3 +2,6 @@
 # name: they can be cached for a year without a check (MapLibre then stays in the browser across site deploys).
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+# Names and photos of taxa, refreshed monthly: a day without a check, then shown while a fresh copy loads.
+/data/taxa/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000

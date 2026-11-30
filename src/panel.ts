@@ -354,7 +354,7 @@ export class Panel {
 
     const head = mixed.slice(0, PREFETCH);
     // the site's own files answer in well under a second: order by them and draw; on a slow connection draw anyway
-    await Promise.race([this.lookup(head, signal), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([this.lookup(head, signal), new Promise((r) => setTimeout(r, 2500))]);
     if (t !== this.token) return;
     const hasPhoto = (x: Taxon) => !!(this.known.get(x.key)?.image || this.known.get(x.key)?.photo);
     mixed = [...head.filter(hasPhoto), ...head.filter((x) => !hasPhoto(x)), ...mixed.slice(PREFETCH)];
